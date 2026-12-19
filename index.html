@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>逻辑门与电流粒子模拟器｜电路互动教具</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="toolbar">
+  <div class="brand">
+    <span class="brand-dot"></span>
+    <div>
+      <h2>逻辑门与电流粒子模拟器</h2>
+      <p>拖动开关 · 观察电流 · 搭建数字电路</p>
+    </div>
+  </div>
+  <div class="toolbar-actions">
+    <button id="btnPause" class="tool-btn" type="button" title="暂停或继续粒子与时钟">暂停仿真</button>
+    <button id="btnUndo" class="tool-btn ghost" type="button" title="撤销 (Ctrl+Z)">撤销</button>
+    <button id="btnRedo" class="tool-btn ghost" type="button" title="重做 (Ctrl+Y)">重做</button>
+    <button id="btnSave" class="tool-btn ghost" type="button">保存工程</button>
+    <button id="btnLoad" class="tool-btn ghost" type="button">加载工程</button>
+    <button id="btnClear" class="tool-btn danger" type="button">清空画布</button>
+    <button id="btnHelp" class="tool-btn accent" type="button">使用说明</button>
+  </div>
+</header>
+
+<div id="workspace">
+  <aside id="palette">
+    <section class="panel">
+      <div class="panel-title">基础元件</div>
+      <div class="palette-grid">
+        <button class="comp-btn" id="addPower" type="button" title="固定电压电源，点击后可修改电压与限流"><span class="ico">⚡</span>电源</button>
+        <button class="comp-btn" id="addSwitch" type="button" title="单刀开关，点击切换通断"><span class="ico">⏻</span>开关</button>
+        <button class="comp-btn" id="addLamp" type="button" title="额定 5V 的小灯泡"><span class="ico">◉</span>灯泡</button>
+        <button class="comp-btn" id="addResistor" type="button" title="定值电阻 100Ω"><span class="ico">〰</span>电阻</button>
+        <button class="comp-btn" id="addDiode" type="button" title="二极管，正向压降约 0.7V"><span class="ico">▷|</span>二极管</button>
+        <button class="comp-btn" id="addNpn" type="button" title="NPN 三极管（简化开关模型）"><span class="ico">Q</span>三极管</button>
+        <button class="comp-btn" id="addJunction" type="button" title="导线连接节点"><span class="ico">●</span>节点</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-title">数字逻辑门</div>
+      <div class="palette-grid">
+        <button class="comp-btn" id="addAnd" type="button"><span class="ico">&amp;</span>与门</button>
+        <button class="comp-btn" id="addOr" type="button"><span class="ico">≥1</span>或门</button>
+        <button class="comp-btn" id="addNot" type="button"><span class="ico">1</span>非门</button>
+        <button class="comp-btn" id="addXor" type="button"><span class="ico">=1</span>异或门</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-title">时序与显示</div>
+      <div class="palette-grid">
+        <button class="comp-btn" id="addDff" type="button" title="上升沿 D 触发器"><span class="ico">D</span>D 触发器</button>
+        <button class="comp-btn" id="addJkff" type="button" title="上升沿 JK 触发器"><span class="ico">JK</span>JK 触发器</button>
+        <button class="comp-btn" id="add7seg" type="button" title="四位输入，显示十六进制 0-F"><span class="ico">8</span>七段管</button>
+        <button class="comp-btn" id="addClock" type="button" title="自动方波时钟，驱动计数器"><span class="ico">CLK</span>脉冲时钟</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-title">预制电路</div>
+      <select id="builtinCircuit" class="select" title="载入示例电路">
+        <option value="">选择示例电路…</option>
+        <option value="basic">基础电路：电源 + 开关 + 灯泡</option>
+        <option value="andGate">与门电路</option>
+        <option value="orGate">或门电路</option>
+        <option value="notGate">非门电路</option>
+        <option value="xorGate">异或门电路</option>
+        <option value="halfAdder">半加器</option>
+        <option value="fullAdder">全加器</option>
+        <option value="decoder2to4">2-4 译码器</option>
+        <option value="comparator">1 位比较器</option>
+        <option value="dff">D 触发器</option>
+        <option value="jkff">JK 触发器</option>
+        <option value="counter4bit">4 位计数器 + 七段管</option>
+      </select>
+    </section>
+
+    <section class="panel power-panel">
+      <div class="panel-title">电源参数</div>
+      <div class="kv"><span>当前电源</span><strong id="selPowerText">未选择</strong></div>
+      <label class="field">电压 U (V)
+        <input id="inpVolt" type="number" min="0.1" max="24" step="0.5" value="5">
+      </label>
+      <label class="field">限流 Imax (A)
+        <input id="inpImax" type="number" min="0.01" max="5" step="0.05" value="0.1">
+      </label>
+      <button id="btnApplyPower" class="tool-btn full" type="button">应用参数</button>
+      <p class="hint">点击画布中的电源后可修改参数；灯泡额定电压为 5V。</p>
+    </section>
+
+    <section class="panel">
+      <div class="panel-title">实时状态</div>
+      <div id="probeInfo" class="probe-info" aria-live="polite">点击元件查看状态</div>
+    </section>
+  </aside>
+
+  <main id="canvasWrap">
+    <div id="canvasScroll">
+      <canvas id="mainCanvas" aria-label="电路画布：拖动引脚连线，点击开关切换，拖动元件移动"></canvas>
+    </div>
+    <div class="tipinfo" id="canvasTip">
+      <strong>操作：</strong>拖动引脚连线 · 点击开关切换 · 拖动元件 · 右键删除 · Ctrl+Z 撤销
+    </div>
+    <div class="legend">
+      <span><i class="lg-wire"></i>有电流导线</span>
+      <span><i class="lg-dot"></i>电流粒子</span>
+      <span><i class="lg-off"></i>无电流</span>
+    </div>
+  </main>
+</div>
+
+<button id="btnCopyright" class="copyright-float-btn" type="button" title="关于本教具">©</button>
+<input id="fileInput" type="file" accept=".json,application/json" hidden>
+
+<div id="maskHelp" class="modal-mask">
+  <div class="modal-box">
+    <h3>使用说明</h3>
+    <div class="modal-content">
+      <p><strong>1. 搭建电路：</strong>点击左侧元件添加到画布；从元件引脚按住鼠标拖到另一个引脚即可连线。</p>
+      <p><strong>2. 观察电流：</strong>闭合开关后，导线会亮起并出现流动的粒子，粒子方向表示<strong>传统电流方向</strong>（从电源正极流向负极）。</p>
+      <p><strong>3. 逻辑门：</strong>门电路输出高电平为 5V、低电平为 0V。用开关把门电路输入接到电源正极即可输入“1”。</p>
+      <p><strong>4. 时序电路：</strong>D / JK 触发器在时钟上升沿动作；脉冲时钟会自动翻转，可驱动计数器。七段数码管用 D0–D3 四位二进制输入显示 0–F。</p>
+      <p><strong>5. 编辑操作：</strong>右键删除元件或导线；点击空白处取消选中；Ctrl+Z / Ctrl+Y 撤销重做；可保存、加载 JSON 工程文件。</p>
+      <p><strong>6. 电源参数：</strong>点击电源后可调节电压和限流；限流触发时电源会自动降低输出电压保护电路。</p>
+    </div>
+    <button id="btnCloseHelp" class="modal-close" type="button">开始使用</button>
+  </div>
+</div>
+
+<div id="maskCopyright" class="modal-mask">
+  <div class="modal-box">
+    <h3>逻辑门与电流粒子模拟器</h3>
+    <div class="modal-content">
+      <p>面向初中物理与高中信息技术课堂的互动电路教具。</p>
+      <p>支持基础电路、串并联、二极管、三极管简化模型、与或非异或门、D / JK 触发器、七段数码管与自动脉冲时钟。</p>
+      <p class="muted">所有仿真在本地浏览器中完成，不上传任何数据。</p>
+    </div>
+    <button id="btnCloseCopyright" class="modal-close" type="button">关闭</button>
+  </div>
+</div>
+
+<script src="main.js"></script>
+</body>
+</html>
