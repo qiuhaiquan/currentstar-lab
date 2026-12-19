@@ -74,6 +74,7 @@ body{
 .tool-btn.danger:hover{background:#991b1b;}
 .tool-btn.full{width:100%;margin-top:2px;}
 .tool-btn.paused{background:#b45309;}
+.tool-btn.muted-off{background:#3a2a12;border-color:#7c5a1a;color:#fcd34d;}
 
 /* ===== 主体布局 ===== */
 #workspace{
@@ -192,6 +193,15 @@ body{
 }
 .field input:focus{border-color:var(--accent);}
 .field input:disabled{opacity:.45;cursor:not-allowed;}
+.field input[type="range"]{
+  padding:0;
+  height:24px;
+  border:none;
+  background:transparent;
+  accent-color:var(--accent);
+  cursor:pointer;
+}
+.field input[type="range"]:disabled{cursor:not-allowed;}
 .hint{font-size:10.5px;color:#7f91aa;line-height:1.55;margin-top:7px;}
 
 .probe-info{
@@ -325,8 +335,197 @@ body{
   z-index:99;
 }
 .copyright-float-btn:hover{background:#24507f;}
+.instrument-dock.open ~ .copyright-float-btn{bottom:254px;}
+
+/* ===== 鼠标探针 ===== */
+.probe-tooltip{
+  position:absolute;
+  z-index:14;
+  pointer-events:none;
+  background:rgba(6,14,26,.94);
+  border:1px solid rgba(56,189,248,.45);
+  border-radius:8px;
+  padding:7px 9px;
+  font-size:11px;
+  line-height:1.55;
+  color:#dbeafe;
+  white-space:pre-line;
+  max-width:270px;
+  box-shadow:0 8px 24px rgba(0,0,0,.45);
+  backdrop-filter:blur(4px);
+}
+.probe-tooltip strong{color:#7dd3fc;font-weight:600;}
+
+/* ===== 仪器面板 ===== */
+.instrument-dock{
+  display:none;
+  flex-direction:column;
+  flex:0 0 236px;
+  min-height:0;
+  background:var(--panel);
+  border-top:1px solid var(--line);
+  box-shadow:0 -8px 24px rgba(0,0,0,.25);
+  z-index:15;
+}
+.instrument-dock.open{display:flex;}
+.dock-head{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  padding:7px 12px;
+  background:linear-gradient(180deg,#17233b 0%,#111a2e 100%);
+  border-bottom:1px solid var(--line);
+  flex-wrap:wrap;
+}
+.dock-tabs{display:flex;gap:6px;}
+.dock-tab{
+  background:#1a2742;
+  border:1px solid #31435f;
+  color:#cfe0f5;
+  padding:6px 14px;
+  border-radius:7px;
+  cursor:pointer;
+  font-size:12px;
+  transition:background .15s,border-color .15s;
+}
+.dock-tab:hover{background:#233555;}
+.dock-tab.active{
+  background:#0e7490;
+  border-color:#22d3ee;
+  color:#fff;
+  box-shadow:0 0 10px rgba(34,211,238,.25);
+}
+.dock-hint{flex:1;min-width:150px;font-size:11px;color:#8fa9c8;line-height:1.4;}
+.dock-body{flex:1;min-height:0;padding:8px 12px 10px;display:flex;}
+.dock-pane{display:none;width:100%;min-height:0;flex-direction:column;gap:6px;}
+.dock-pane.active{display:flex;}
+
+#paneMultimeter{flex-direction:row;align-items:stretch;gap:18px;}
+.meter-box{
+  flex:1;
+  min-width:220px;
+  background:#07111f;
+  border:1px solid #2f4a6b;
+  border-radius:10px;
+  padding:10px 14px;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  gap:6px;
+}
+.meter-display{
+  font-family:ui-monospace,Consolas,"Courier New",monospace;
+  font-size:32px;
+  font-weight:700;
+  color:#7df9c6;
+  text-shadow:0 0 14px rgba(74,222,128,.5);
+  display:flex;
+  align-items:baseline;
+  gap:8px;
+  line-height:1;
+  min-height:34px;
+}
+.meter-display #meterUnit{font-size:15px;color:#4ade80;font-weight:600;}
+.meter-meta{font-size:11.5px;color:#8fa9c8;line-height:1.5;min-height:18px;}
+.meter-modes{display:flex;flex-wrap:wrap;gap:8px;align-content:center;max-width:440px;}
+.meter-mode{
+  background:#192741;
+  border:1px solid #31435f;
+  color:#dbeafe;
+  padding:9px 12px;
+  border-radius:8px;
+  cursor:pointer;
+  font-size:12px;
+  transition:background .15s,border-color .15s;
+}
+.meter-mode:hover{background:#23395f;}
+.meter-mode.active{background:#0e7490;border-color:#22d3ee;color:#fff;}
+.instrument-controls{
+  display:flex;
+  align-items:center;
+  gap:7px;
+  flex-wrap:wrap;
+  font-size:11px;
+  color:#a9bcd4;
+  flex:0 0 auto;
+}
+.mini-btn{
+  background:#1a2742;
+  border:1px solid #31435f;
+  color:#dbeafe;
+  border-radius:6px;
+  padding:5px 9px;
+  font-size:11px;
+  cursor:pointer;
+  transition:background .15s,border-color .15s;
+}
+.mini-btn:hover{background:#233555;}
+.mini-btn.active{background:#0e7490;border-color:#22d3ee;color:#fff;}
+.chip{
+  display:inline-flex;
+  align-items:center;
+  padding:3px 7px;
+  border-radius:5px;
+  font-weight:700;
+  font-size:10.5px;
+  color:#08111f;
+}
+.chip.ch1{background:#facc15;}
+.chip.ch2{background:#22d3ee;}
+.probe-label{
+  color:#bfd4ee;
+  max-width:180px;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.inline-select{display:inline-flex;align-items:center;gap:5px;color:#8fa9c8;}
+.select.small{width:auto;padding:5px 7px;font-size:11px;}
+.instrument-canvas{
+  display:block;
+  width:100%;
+  height:140px;
+  flex:0 0 140px;
+  background:#07111f;
+  border:1px solid #26344f;
+  border-radius:8px;
+}
+.la-channel-list{display:flex;flex-wrap:wrap;gap:5px;flex:1;min-width:100px;}
+.la-chip{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  background:#192741;
+  border:1px solid #31435f;
+  border-radius:6px;
+  padding:3px 6px;
+  font-size:10.5px;
+  color:#cfe0f5;
+  max-width:200px;
+}
+.la-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.la-chip .dot{width:8px;height:8px;border-radius:2px;background:#4ade80;flex:0 0 auto;}
+.la-chip button{
+  background:transparent;
+  border:none;
+  color:#f87171;
+  cursor:pointer;
+  font-size:13px;
+  line-height:1;
+  padding:0 2px;
+}
+.la-chip button:hover{color:#fecaca;}
 
 /* ===== 窄屏布局 ===== */
+@media (max-width: 760px){
+  .instrument-dock{flex:0 0 250px;}
+  .instrument-dock.open ~ .copyright-float-btn{bottom:268px;}
+  #paneMultimeter{flex-direction:column;gap:8px;}
+  .meter-modes{max-width:none;}
+  .meter-display{font-size:26px;}
+  .probe-label{max-width:110px;}
+}
+
 @media (max-width: 980px){
   #workspace{flex-direction:column;}
   #palette{
