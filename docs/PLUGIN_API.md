@@ -7,7 +7,7 @@
 ```json
 {
   "schema": "currentlab.plugins/1",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "plugins": [
     {
       "id": "my-plugin",
@@ -67,7 +67,7 @@ window.CurrentLabAIProvider = async function (prompt, circuitState) {
 };
 ```
 
-当提供器返回 `Promise` 时，AI 插件会等待结果并在报告弹窗中展示；未提供时使用本地规则引擎。Python 版对应命令为 `ai.analyze` / `ai.explain`，C++ 版提供 `ai.analyze` 命令。
+当提供器返回 `Promise` 时，AI 插件会等待结果并在报告弹窗中展示；未提供时使用本地规则引擎。Web/Android 的设置页通过 `window.CurrentLabSettings` 提供 11 种常见 AI 厂商 + 自定义厂商（OpenAI / Anthropic / Gemini 兼容协议），已配置时 AI 插件会优先调用云端模型并自动回退本地规则；Python 版对应命令为 `ai.analyze` / `ai.explain`，并在 `currentlab/settings.py` 中提供同等厂商配置与更新检查能力；C++ 版提供 `ai.analyze` 命令。
 
 ## Python API
 

@@ -270,33 +270,55 @@
       el.style.display = "flex";
       el.querySelector("#aiReportTitle").textContent = title || "AI 电路助手";
       el.querySelector("#aiReportBody").textContent = text || "";
+      const aiReady = window.CurrentLabSettings && window.CurrentLabSettings.aiReady ? window.CurrentLabSettings.aiReady() : null;
       el.querySelector("#aiReportFoot").textContent = typeof window.CurrentLabAIProvider === "function"
-        ? "本地规则引擎已启用 · 外部 AI 提供器：已连接" : "本地规则引擎已启用 · 可在 window.CurrentLabAIProvider 接入外部模型";
+        ? "外部 AI Provider 已连接 · 可在「⚙ 设置」中切换厂商"
+        : (aiReady && aiReady.ready
+          ? `云端 AI：${aiReady.reason} · 可在「⚙ 设置」中修改 API Key`
+          : `本地规则引擎：${aiReady ? aiReady.reason : "未配置云端 AI"} · 可在「⚙ 设置」中配置 API Key 与常见厂商`);
     }
 
     _activateAI(plugin) {
       const api = plugin.api || (plugin.api = this._createApi(plugin));
       const runAnalyze = () => {
+        const state = this._circuitState();
         if (typeof window.CurrentLabAIProvider === "function") {
           try {
-            const result = window.CurrentLabAIProvider(
-              "请分析当前电路并给出改进建议", this._circuitState()
-            );
+            const result = window.CurrentLabAIProvider("请分析当前电路并给出改进建议", state);
             if (result && typeof result.then === "function") {
+              this._showReport("AI 正在分析…", "正在调用外部 AI Provider…");
               return result.then(txt => { this._showReport("AI 电路分析（外部模型）", String(txt || "")); });
             }
             if (result) { this._showReport("AI 电路分析（外部模型）", String(result)); return; }
           } catch (err) { console.warn("[AI provider]", err); }
         }
+        const settings = window.CurrentLabSettings;
+        const ready = settings && settings.aiReady ? settings.aiReady() : null;
+        if (ready && ready.ready && settings.callAI) {
+          this._showReport("AI 正在分析…", `正在调用云端 AI：${ready.reason}\n模型响应中，请稍候…`);
+          return settings.callAI("请分析当前电路并给出问题、原因和改进建议。", state).then(txt => {
+            this._showReport("AI 电路分析（云端模型）", String(txt || "") + "\n\n—— 本地规则引擎补充 ——\n" + this._analyzeCircuit().report);
+          }).catch(err => {
+            const r = this._analyzeCircuit();
+            this._showReport(r.title + "（云端调用失败，已回退本地）", `云端调用失败：${err.message || err}\n\n` + r.report);
+          });
+        }
         const r = this._analyzeCircuit();
         this._showReport(r.title, r.report);
       };
       api.registerCommand("analyze", "AI 分析当前电路", runAnalyze);
+      api.registerCommand("settings", "打开 AI 与更新设置", () => {
+        if (window.CurrentLabSettings && window.CurrentLabSettings.open) window.CurrentLabSettings.open("ai");
+      });
       api.registerCommand("explain", "AI 元件清单与状态", () => {
         const state = this._circuitState();
         const lines = state.components.map(c => `${c.label || c.type}: ${c.type} · V=${(c.pinVolt[0] || 0).toFixed(2)}V · I=${(c.current * 1000).toFixed(2)}mA`);
         this._showReport("AI 元件清单", lines.join("\n") || "画布为空");
       });
+      if (window.CurrentLabSettings && window.CurrentLabSettings.open) {
+        // expose quick access from plugin panel as well
+        this.bus.emit("ai:settings-ready", { version: window.CurrentLabSettings.version });
+      }
     }
 
     _activateEnabled() {

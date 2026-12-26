@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Deploy CurrentStar update server to qhq@qhq-webside.cc (passwordless SSH) on port 18765.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+REMOTE="${REMOTE:-qhq@qhq-webside.cc}"
+DIR="${REMOTE_DIR:-/home/qhq/currentstar-updates}"
+PORT="${UPDATE_PORT:-18765}"
+
+ssh -o BatchMode=yes "$REMOTE" "mkdir -p '$DIR/files' && (ss -ltn | grep -q ':${PORT} ' && echo 'WARN: port ${PORT} already in use' || true)"
+scp -q "$ROOT/update-server/server.py" "$REMOTE:$DIR/server.py"
+ssh -o BatchMode=yes "$REMOTE" "python3 -m py_compile '$DIR/server.py'"
+
+# Create/update systemd unit (sudo is passwordless on this host).
+ssh -o BatchMode=yes "$REMOTE" "cat > /tmp/currentstar-update.service <<'EOF'
+[Unit]
+Description=CurrentStar Lab Update Server
+After=network.target
+
+[Service]
+Type=simple
+User=qhq
+WorkingDirectory=$DIR
+ExecStart=/usr/bin/python3 $DIR/server.py --host 0.0.0.0 --port $PORT --root $DIR
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+EOF
+sudo -n mv /tmp/currentstar-update.service /etc/systemd/system/currentstar-update.service
+sudo -n systemctl daemon-reload
+sudo -n systemctl enable currentstar-update.service >/dev/null 2>&1 || true
+sudo -n systemctl restart currentstar-update.service
+sleep 1
+sudo -n systemctl --no-pager --full status currentstar-update.service | head -12
+echo '--- health'
+curl -sS --max-time 5 http://127.0.0.1:${PORT}/health || true
+echo"

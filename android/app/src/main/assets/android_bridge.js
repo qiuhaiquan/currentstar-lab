@@ -27,6 +27,9 @@
           }
           return '已切换全屏';
         });
+        api.registerCommand('settings', '打开设置（AI / 更新）', function(){
+          if (window.CurrentLabSettings && window.CurrentLabSettings.open) window.CurrentLabSettings.open('ai');
+        });
         api.toast('电流星实验室 Android 版已就绪');
       }
     });

@@ -78,7 +78,21 @@ public class MainActivity extends Activity {
         });
 
         webView.addJavascriptInterface(new AndroidPluginBridge(this), "CurrentLabAndroid");
-        webView.loadUrl("file:///android_asset/index.html");
+        webView.loadUrl(currentWebUrl());
+    }
+
+    private String currentWebUrl() {
+        try {
+            java.io.File f = new java.io.File(getFilesDir(), "currentstar_bundle/index.html");
+            if (f.exists() && f.length() > 1000) return Uri.fromFile(f).toString();
+        } catch (Exception ignored) { /* fall back to bundled asset */ }
+        return "file:///android_asset/index.html";
+    }
+
+    public void reloadWebBundle() {
+        if (webView == null) return;
+        webView.clearCache(true);
+        webView.loadUrl(currentWebUrl());
     }
 
     private String readAsset(String name) {

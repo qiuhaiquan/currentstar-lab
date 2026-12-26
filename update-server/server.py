@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""CurrentStar Lab update server (stdlib only).
+
+Serves:
+  GET /health          health check JSON
+  GET /manifest.json   version manifest (no-store)
+  GET /files/...       release artifacts
+
+Run:
+  python3 server.py --host 0.0.0.0 --port 18765 --root .
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import posixpath
+import time
+import urllib.parse
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+
+class UpdateHandler(SimpleHTTPRequestHandler):
+    server_version = "CurrentStarUpdate/1.0"
+
+    def __init__(self, *args, root: Path, **kwargs):
+        self._root = root
+        super().__init__(*args, directory=str(root), **kwargs)
+
+    def _cors(self) -> None:
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Range, Cache-Control")
+        self.send_header("Access-Control-Expose-Headers", "Content-Length, Content-Range")
+        self.send_header("X-Content-Type-Options", "nosniff")
+
+    def end_headers(self) -> None:
+        self._cors()
+        super().end_headers()
+
+    def do_OPTIONS(self) -> None:  # noqa: N802
+        self.send_response(204)
+        self._cors()
+        self.end_headers()
+
+    def _json(self, payload: dict, status: int = 200) -> None:
+        body = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def _safe_path(self, url_path: str) -> Path | None:
+        parsed = urllib.parse.urlparse(url_path).path
+        clean = posixpath.normpath(parsed).lstrip("/")
+        if clean.startswith("..") or "/../" in clean:
+            return None
+        target = (self._root / clean).resolve()
+        try:
+            target.relative_to(self._root.resolve())
+        except ValueError:
+            return None
+        return target
+
+    def do_HEAD(self) -> None:  # noqa: N802
+        self._handle_get(head=True)
+
+    def do_GET(self) -> None:  # noqa: N802
+        self._handle_get(head=False)
+
+    def _handle_get(self, head: bool) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+        if path == "/health":
+            self._json({"ok": True, "service": "currentstar-update", "time": int(time.time())})
+            return
+        if path in ("/manifest.json", "/"):
+            manifest = self._root / "manifest.json"
+            if not manifest.exists():
+                self._json({"error": "manifest.json not found"}, 404)
+                return
+            body = manifest.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store, max-age=0")
+            self.end_headers()
+            if not head:
+                self.wfile.write(body)
+            return
+        target = self._safe_path(self.path)
+        if target is None or not target.exists() or not target.is_file():
+            self._json({"error": "not found", "path": path}, 404)
+            return
+        if target.name == "manifest.json":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+        else:
+            ctype = self.guess_type(str(target))
+            # APK/exe/zip misc types for WebView / browsers
+            if target.suffix.lower() == ".apk":
+                ctype = "application/vnd.android.package-archive"
+            elif target.suffix.lower() == ".exe":
+                ctype = "application/vnd.microsoft.portable-executable"
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Cache-Control", "public, max-age=300")
+        self.send_header("Content-Length", str(target.stat().st_size))
+        self.send_header("Last-Modified", self.date_time_string(target.stat().st_mtime))
+        self.send_header("Accept-Ranges", "bytes")
+        self.end_headers()
+        if head:
+            return
+        range_header = self.headers.get("Range")
+        if range_header and range_header.startswith("bytes="):
+            # basic single range support for resumable artifact downloads
+            try:
+                spec = range_header[6:].split("-")[0]
+                start = int(spec) if spec else 0
+                end = target.stat().st_size - 1
+                if "-" in range_header[6:]:
+                    a, b = range_header[6:].split("-", 1)
+                    start = int(a) if a else 0
+                    end = int(b) if b else end
+                start = max(0, min(start, end))
+                end = max(start, min(end, target.stat().st_size - 1))
+                length = end - start + 1
+                self.send_response(206)
+                self._cors()
+                self.send_header("Content-Range", f"bytes {start}-{end}/{target.stat().st_size}")
+                self.send_header("Content-Length", str(length))
+                with target.open("rb") as fh:
+                    fh.seek(start)
+                    remaining = length
+                    while remaining > 0:
+                        chunk = fh.read(min(65536, remaining))
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        remaining -= len(chunk)
+                return
+            except Exception:  # fall through to full body on malformed range
+                pass
+        with target.open("rb") as fh:
+            while True:
+                chunk = fh.read(65536)
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+
+    def log_message(self, fmt: str, *args) -> None:  # noqa: A003
+        print(f"[{self.log_date_time_string()}] {self.address_string()} {fmt % args}", flush=True)
+
+
+def parse_args() -> argparse.Namespace:
+    ap = argparse.ArgumentParser(description="CurrentStar Lab update server")
+    ap.add_argument("--host", default="0.0.0.0")
+    ap.add_argument("--port", type=int, default=18765)
+    ap.add_argument("--root", default=str(Path(__file__).resolve().parent))
+    return ap.parse_args()
+
+
+def main() -> None:
+    args = parse_args()
+    root = Path(args.root).resolve()
+    if not root.exists():
+        raise SystemExit(f"root does not exist: {root}")
+    ThreadingHTTPServer.allow_reuse_address = True
+    httpd = ThreadingHTTPServer((args.host, args.port), lambda *a, **kw: UpdateHandler(*a, root=root, **kw))
+    print(f"CurrentStar update server: http://{args.host}:{args.port}/  root={root}", flush=True)
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        httpd.server_close()
+
+
+if __name__ == "__main__":
+    main()

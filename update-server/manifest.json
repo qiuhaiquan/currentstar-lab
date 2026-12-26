@@ -1,0 +1,84 @@
+{
+  "schema": "currentstar.update/1",
+  "product": "currentstar-lab",
+  "latest": "2.1.0",
+  "versions": [
+    {
+      "version": "2.1.0",
+      "channel": "stable",
+      "releasedAt": "2026-12-26",
+      "notes": "新增设置页：支持 OpenAI / DeepSeek / 通义千问 / Moonshot / 智谱 / OpenRouter / Anthropic / Gemini / Ollama 与自定义厂商 API Key；自动连接更新服务器；支持应用内一键切换版本（Web/Android），Python 版支持版本包切换。",
+      "platforms": {
+        "web": {
+          "file": "index.html",
+          "url": "/files/2.1.0/web/index.html",
+          "size": 695414,
+          "sha256": "04a7dfdb67718274b7570d4fe6153ecacf3f5e8a4ed76945f61c037375f2e56e"
+        },
+        "android": {
+          "file": "CurrentStarLab-android.apk",
+          "url": "/files/2.1.0/android/CurrentStarLab-android.apk",
+          "size": 242369,
+          "sha256": "219ace7bbe3ab558d468c231bc9ff8c0cc69fe6b2d8b09795b879c71ee5561aa"
+        },
+        "windows-x64": {
+          "file": "CurrentStarLab-win64.exe",
+          "url": "/files/2.1.0/windows-x64/CurrentStarLab-win64.exe",
+          "size": 989738,
+          "sha256": "f3819d21a2a69c062004344a344605e1b728f5fc55c7bb63bf09cab9b1b63e9d"
+        },
+        "windows-x86": {
+          "file": "CurrentStarLab-win32.exe",
+          "url": "/files/2.1.0/windows-x86/CurrentStarLab-win32.exe",
+          "size": 965062,
+          "sha256": "ea1e10872fb91b3e999b139a76fc5b6bb32438a701c5129f8c6aac15893247c7"
+        },
+        "python": {
+          "file": "currentstar_lab-2.1.0-py3-none-any.whl",
+          "url": "/files/2.1.0/python/currentstar_lab-2.1.0-py3-none-any.whl",
+          "size": 114451,
+          "sha256": "7a4d6046b239a81b02978c098db8acbe08f7c2a89f0651b723afa130cbe9f4f0"
+        }
+      }
+    },
+    {
+      "version": "2.0.0",
+      "channel": "stable",
+      "releasedAt": "2026-12-26",
+      "notes": "基础稳定版（已内置设置页与更新器，可随时切回）：插件系统、AI 电路助手、安卓抽屉侧边栏、画布自适应缩放、PWM 与导线电感。",
+      "platforms": {
+        "web": {
+          "file": "index.html",
+          "url": "/files/2.0.0/web/index.html",
+          "size": 695414,
+          "sha256": "02b4d158e5a4e4d014564993eea73eafae29114b55fa6af1e6b4fb22e1511ab6"
+        },
+        "windows-x64": {
+          "file": "CurrentStarLab-win64.exe",
+          "url": "/files/2.0.0/windows-x64/CurrentStarLab-win64.exe",
+          "size": 989738,
+          "sha256": "f3819d21a2a69c062004344a344605e1b728f5fc55c7bb63bf09cab9b1b63e9d"
+        },
+        "windows-x86": {
+          "file": "CurrentStarLab-win32.exe",
+          "url": "/files/2.0.0/windows-x86/CurrentStarLab-win32.exe",
+          "size": 965062,
+          "sha256": "ea1e10872fb91b3e999b139a76fc5b6bb32438a701c5129f8c6aac15893247c7"
+        },
+        "android": {
+          "file": "CurrentStarLab-android.apk",
+          "url": "/files/2.0.0/android/CurrentStarLab-android.apk",
+          "size": 230081,
+          "sha256": "df45bf69c54f87f9b07b8acbdd6ed0bf049cca7ce70fbfb2234308e22eef4064"
+        },
+        "python": {
+          "file": "currentstar_lab-2.0.0-py3-none-any.whl",
+          "url": "/files/2.0.0/python/currentstar_lab-2.0.0-py3-none-any.whl",
+          "size": 114452,
+          "sha256": "d55cfaf72ec7e2e1ffc3a696995f24c52c6d21d4e90ab77568e048cf3f3309ec"
+        }
+      }
+    }
+  ],
+  "updatedAt": "2026-12-26T16:19:52+0800"
+}

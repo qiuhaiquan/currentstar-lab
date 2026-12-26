@@ -6,14 +6,19 @@ catalog, live circuit canvas, probe readout, and plugin enable/disable panel.
 from __future__ import annotations
 
 import math
+import os
+import subprocess
+import sys
+import threading
 import time
 import tkinter as tk
-from tkinter import ttk
+from tkinter import messagebox, ttk
 from typing import Any, Dict, List, Optional, Tuple
 
 from .engine import Circuit, Component, DIGITAL_VH, pin_high
 from .plugins import create_manager
 from .presets import all_presets
+from . import settings as cl_settings
 
 BG = "#0b1220"
 PANEL = "#111c2f"
@@ -70,6 +75,8 @@ class App:
         self._refresh_presets()
         self._load_preset_by_id("basic")
         root.after(16, self._tick)
+        if cl_settings.get_update().get("autoCheck", True):
+            root.after(1200, self._auto_check_updates)
 
     # ----------------------------------------------------------------- UI
     def _build_ui(self) -> None:
@@ -77,6 +84,7 @@ class App:
         top.pack(fill="x", side="top")
         tk.Label(top, text="⚡ 电流星实验室", bg=PANEL, fg=FG, font=("Sans", 13, "bold")).pack(side="left", padx=10)
         tk.Button(top, text="插件管理", command=self._open_plugins, bg=PANEL2, fg=FG, relief="flat", padx=10).pack(side="left", padx=4)
+        tk.Button(top, text="⚙ 设置", command=self._open_settings, bg=PANEL2, fg=FG, relief="flat", padx=10).pack(side="left", padx=4)
         self.run_btn = tk.Button(top, text="暂停", command=self._toggle_pause, bg="#1e3a5f", fg=FG, relief="flat", padx=10)
         self.run_btn.pack(side="left", padx=4)
         tk.Label(top, text="速度", bg=PANEL, fg=MUTED).pack(side="left", padx=(12, 2))
@@ -127,6 +135,18 @@ class App:
         self.status.pack(fill="x", side="bottom")
         self._update_summary()
 
+    def _auto_check_updates(self) -> None:
+        def work():
+            try:
+                r = cl_settings.check_update()
+                if r.get("hasUpdate"):
+                    latest = (r.get("latest") or {}).get("version", "?")
+                    msg = f"发现新版本 v{latest}，可在「⚙ 设置 → 更新与版本」中一键切换"
+                    self.root.after(0, lambda: self._set_status(msg))
+            except Exception:
+                pass
+        threading.Thread(target=work, daemon=True).start()
+
     def _update_summary(self) -> None:
         s = self.pm.summary()
         self.summary_lbl.config(text=f"插件 {s['enabled']}/{s['plugins']} · 元件 {s['components']} · 预设 {len(self.presets)}")
@@ -168,6 +188,184 @@ class App:
                 self.circuit.simulate()
                 self._fit_view()
                 return
+
+    def _open_settings(self, tab: str = "ai") -> None:
+        win = tk.Toplevel(self.root)
+        win.title("设置 · AI 与版本更新")
+        win.geometry("760x680")
+        win.configure(bg=BG)
+        nb = ttk.Notebook(win)
+        nb.pack(fill="both", expand=True, padx=10, pady=10)
+        ai_tab = tk.Frame(nb, bg=BG)
+        up_tab = tk.Frame(nb, bg=BG)
+        nb.add(ai_tab, text="AI 设置")
+        nb.add(up_tab, text="更新与版本")
+        if tab == "update":
+            nb.select(up_tab)
+
+        ai = cl_settings.get_ai()
+        prov_ids = list(cl_settings.PROVIDERS.keys())
+        prov_names = [cl_settings.PROVIDERS[p]["name"] for p in prov_ids]
+        form = tk.Frame(ai_tab, bg=BG)
+        form.pack(fill="x", padx=14, pady=12)
+
+        def add_row(label: str, widget) -> None:
+            row = tk.Frame(form, bg=BG)
+            row.pack(fill="x", pady=5)
+            tk.Label(row, text=label, width=18, anchor="w", bg=BG, fg=MUTED).pack(side="left")
+            widget.pack(side="left", fill="x", expand=True)
+
+        prov_var = tk.StringVar(value=cl_settings.PROVIDERS.get(ai.get("provider", "local"), cl_settings.PROVIDERS["local"])["name"])
+        prov_box = ttk.Combobox(form, textvariable=prov_var, values=prov_names, state="readonly")
+        add_row("AI 提供商", prov_box)
+        key_var = tk.StringVar(value=ai.get("apiKey", ""))
+        key_entry = tk.Entry(form, textvariable=key_var, show="*")
+        add_row("API Key", key_entry)
+        show_key = tk.BooleanVar(value=False)
+        tk.Checkbutton(form, text="显示 API Key", variable=show_key, bg=BG, fg=MUTED, selectcolor=PANEL2,
+                       command=lambda: key_entry.config(show="" if show_key.get() else "*")).pack(anchor="w", padx=210)
+        base_var = tk.StringVar(value=ai.get("baseUrl", ""))
+        base_entry = tk.Entry(form, textvariable=base_var)
+        add_row("API 地址 Base URL", base_entry)
+        model_var = tk.StringVar(value=ai.get("model", ""))
+        add_row("模型名称", tk.Entry(form, textvariable=model_var))
+        proto_var = tk.StringVar(value=ai.get("protocol", "openai"))
+        proto_box = ttk.Combobox(form, textvariable=proto_var, values=["openai", "anthropic", "gemini"], state="readonly")
+        add_row("接口协议", proto_box)
+        temp_var = tk.StringVar(value=str(ai.get("temperature", 0.3)))
+        add_row("Temperature", tk.Entry(form, textvariable=temp_var))
+        hint = tk.Label(form, text="", bg=BG, fg=MUTED, anchor="w", justify="left", wraplength=700)
+        hint.pack(fill="x", pady=(4, 0))
+        status = tk.Label(ai_tab, text="", bg=PANEL, fg=FG, anchor="w", justify="left", padx=10, pady=8, wraplength=700)
+        status.pack(fill="x", padx=14, pady=8)
+
+        def selected_provider() -> str:
+            name = prov_var.get()
+            for pid, info in cl_settings.PROVIDERS.items():
+                if info["name"] == name:
+                    return pid
+            return "custom"
+
+        def fill_from_provider(*_args) -> None:
+            pid = selected_provider()
+            info = cl_settings.PROVIDERS.get(pid, cl_settings.PROVIDERS["custom"])
+            if pid != "custom":
+                base_var.set(info.get("baseUrl", ""))
+                model_var.set(info.get("model", ""))
+                proto_var.set(info.get("protocol", "openai"))
+            proto_box.config(state="readonly" if pid == "custom" else "disabled")
+            hint.config(text="自定义厂商：可任选 OpenAI / Anthropic / Gemini 兼容协议。" if pid == "custom" else info.get("name", ""))
+        prov_box.bind("<<ComboboxSelected>>", fill_from_provider)
+        fill_from_provider()
+
+        def gather_ai() -> Dict[str, Any]:
+            pid = selected_provider()
+            info = cl_settings.PROVIDERS.get(pid, cl_settings.PROVIDERS["custom"])
+            return {
+                "enabled": True, "provider": pid,
+                "protocol": proto_var.get() if pid == "custom" else info.get("protocol", "openai"),
+                "apiKey": key_var.get().strip(), "baseUrl": base_var.get().strip(),
+                "model": model_var.get().strip(),
+                "temperature": max(0.0, min(1.0, float(temp_var.get() or 0.3))),
+            }
+
+        def save_ai() -> None:
+            values = gather_ai()
+            cl_settings.save_settings({"ai": values})
+            ready = cl_settings.ai_ready(values)
+            status.config(text=("已保存。" + ready["reason"] if ready["ready"] else "已保存。" + ready["reason"]))
+
+        def test_ai() -> None:
+            values = gather_ai()
+            cl_settings.save_settings({"ai": values})
+            ready = cl_settings.ai_ready(values)
+            if not ready["ready"]:
+                status.config(text="无法测试：" + ready["reason"])
+                return
+            status.config(text="正在请求 AI 服务…")
+            win.update_idletasks()
+            try:
+                text = cl_settings.call_ai("请用一句话确认连接，并说明你是什么模型。", "", values)
+                status.config(text="连接成功：" + text[:500])
+            except Exception as exc:  # noqa: BLE001
+                status.config(text="连接失败：" + str(exc))
+
+        btns = tk.Frame(ai_tab, bg=BG)
+        btns.pack(fill="x", padx=14)
+        tk.Button(btns, text="保存 AI 设置", command=save_ai, bg="#1d4ed8", fg="#fff", relief="flat", padx=14, pady=6).pack(side="left", padx=4)
+        tk.Button(btns, text="测试连接", command=test_ai, bg=PANEL2, fg=FG, relief="flat", padx=14, pady=6).pack(side="left", padx=4)
+        tk.Button(btns, text="清除 API Key", command=lambda: (key_var.set(""), save_ai()), bg="#3b1418", fg="#fca5a5", relief="flat", padx=14, pady=6).pack(side="left", padx=4)
+
+        # ---------------- 更新与版本 ----------------
+        up = cl_settings.get_update()
+        uform = tk.Frame(up_tab, bg=BG)
+        uform.pack(fill="x", padx=14, pady=12)
+        srv_var = tk.StringVar(value=up.get("serverUrl", cl_settings.DEFAULT_UPDATE_SERVER))
+        auto_var = tk.BooleanVar(value=up.get("autoCheck", True))
+        tk.Label(uform, text="更新服务器", bg=BG, fg=MUTED).pack(side="left")
+        tk.Entry(uform, textvariable=srv_var, width=50).pack(side="left", padx=8)
+        tk.Checkbutton(uform, text="启动自动检查", variable=auto_var, bg=BG, fg=MUTED, selectcolor=PANEL2).pack(side="left")
+        info_lbl = tk.Label(up_tab, text=f"当前版本：{cl_settings.APP_VERSION}", bg=BG, fg=FG, anchor="w")
+        info_lbl.pack(fill="x", padx=14, pady=4)
+        ustatus = tk.Label(up_tab, text="尚未检查更新", bg=PANEL, fg=FG, anchor="w", justify="left", padx=10, pady=8, wraplength=700)
+        ustatus.pack(fill="x", padx=14, pady=4)
+        vlist = tk.Frame(up_tab, bg=BG)
+        vlist.pack(fill="both", expand=True, padx=14, pady=6)
+
+        def save_update() -> None:
+            cl_settings.save_settings({"update": {"serverUrl": srv_var.get().strip().rstrip("/"), "autoCheck": auto_var.get()}})
+
+        def render_versions(manifest: Dict[str, Any]) -> None:
+            for w in vlist.winfo_children():
+                w.destroy()
+            active = cl_settings.APP_VERSION
+            versions = sorted(manifest.get("versions", []), key=lambda v: cl_settings.version_tuple(v.get("version", "0")), reverse=True)
+            for v in versions:
+                ver = v.get("version", "?")
+                row = tk.Frame(vlist, bg=PANEL, padx=10, pady=8)
+                row.pack(fill="x", pady=3)
+                head = f"v{ver}  [{v.get('channel','stable')}]  {'（当前）' if ver == active else ''}"
+                tk.Label(row, text=head, bg=PANEL, fg=FG, font=("Sans", 10, "bold")).pack(anchor="w")
+                tk.Label(row, text=v.get("notes", ""), bg=PANEL, fg=MUTED, anchor="w", justify="left", wraplength=650).pack(anchor="w")
+                plats = ", ".join((v.get("platforms") or {}).keys())
+                tk.Label(row, text="平台：" + plats, bg=PANEL, fg="#64748b").pack(anchor="w")
+                btn = tk.Button(row, text="当前版本" if ver == active else "一键应用此版本",
+                                state="disabled" if ver == active else "normal", bg="#1d4ed8", fg="#fff", relief="flat", padx=10, pady=4,
+                                command=lambda ver=ver: apply_version(ver))
+                btn.pack(anchor="w", pady=(4, 0))
+
+        def apply_version(version: str) -> None:
+            if not messagebox.askyesno("切换版本", f"确定下载并切换到 v{version} 吗？将启动新版本并关闭当前窗口。"):
+                return
+            ustatus.config(text=f"正在下载 v{version} 的 Python 包…")
+            win.update_idletasks()
+            try:
+                app_dir = cl_settings.apply_python_version(version)
+                env = os.environ.copy()
+                env["PYTHONPATH"] = str(app_dir)
+                subprocess.Popen([sys.executable, "-m", "currentlab"], env=env, cwd=str(app_dir))
+                self.root.destroy()
+            except Exception as exc:  # noqa: BLE001
+                ustatus.config(text=f"切换失败：{exc}")
+
+        def check_update_ui() -> None:
+            save_update()
+            ustatus.config(text="正在连接更新服务器…")
+            win.update_idletasks()
+            try:
+                r = cl_settings.check_update(srv_var.get().strip().rstrip("/"))
+                latest = (r.get("latest") or {}).get("version", "未知")
+                info_lbl.config(text=f"当前版本：{cl_settings.APP_VERSION}    最新版本：{latest}")
+                ustatus.config(text=("发现新版本，可一键切换。" if r.get("hasUpdate") else "已是最新版本。"))
+                render_versions(r["manifest"])
+            except Exception as exc:  # noqa: BLE001
+                ustatus.config(text=f"检查失败：{exc}")
+
+        ubtns = tk.Frame(up_tab, bg=BG)
+        ubtns.pack(fill="x", padx=14, pady=4)
+        tk.Button(ubtns, text="保存并检查更新", command=check_update_ui, bg="#1d4ed8", fg="#fff", relief="flat", padx=14, pady=6).pack(side="left", padx=4)
+        tk.Button(ubtns, text="关闭", command=win.destroy, bg=PANEL2, fg=FG, relief="flat", padx=14, pady=6).pack(side="right", padx=4)
+        win.after(120, check_update_ui)
 
     def _open_plugins(self) -> None:
         win = tk.Toplevel(self.root)

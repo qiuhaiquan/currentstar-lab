@@ -87,6 +87,61 @@ public class AndroidPluginBridge {
         activity.runOnUiThread(() -> Toast.makeText(context, message, Toast.LENGTH_SHORT).show());
     }
 
+    private java.io.File bundleDir() {
+        java.io.File dir = new java.io.File(activity.getFilesDir(), "currentstar_bundle");
+        if (!dir.exists()) dir.mkdirs();
+        return dir;
+    }
+
+    @JavascriptInterface
+    public String getActiveWebVersion() {
+        try {
+            java.io.File f = new java.io.File(bundleDir(), "version.txt");
+            if (!f.exists()) return "";
+            java.io.BufferedReader br = new java.io.BufferedReader(new java.io.InputStreamReader(
+                    new java.io.FileInputStream(f), StandardCharsets.UTF_8));
+            String v = br.readLine();
+            br.close();
+            return v == null ? "" : v.trim();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    @JavascriptInterface
+    public boolean applyWebBundle(String version, String html) {
+        try {
+            java.io.File dir = bundleDir();
+            java.io.File index = new java.io.File(dir, "index.html");
+            java.io.FileOutputStream fos = new java.io.FileOutputStream(index);
+            fos.write(html.getBytes(StandardCharsets.UTF_8));
+            fos.close();
+            java.io.FileOutputStream vf = new java.io.FileOutputStream(new java.io.File(dir, "version.txt"));
+            vf.write((version == null ? "" : version).getBytes(StandardCharsets.UTF_8));
+            vf.close();
+            activity.runOnUiThread(activity::reloadWebBundle);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    @JavascriptInterface
+    public boolean clearWebBundle() {
+        try {
+            java.io.File dir = new java.io.File(activity.getFilesDir(), "currentstar_bundle");
+            if (dir.exists()) {
+                java.io.File[] files = dir.listFiles();
+                if (files != null) for (java.io.File f : files) f.delete();
+                dir.delete();
+            }
+            activity.runOnUiThread(activity::reloadWebBundle);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     @JavascriptInterface
     public void setFullscreen(final boolean fullscreen) {
         activity.runOnUiThread(() -> activity.applyFullscreen(fullscreen));
