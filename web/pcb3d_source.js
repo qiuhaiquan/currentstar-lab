@@ -10,6 +10,76 @@
   const BOARD_THICKNESS = 1.6;
   const PAD_DIA = 1.5;
   const PAD_DRILL = 0.8;
+  const PCB_DESIGN_KEY = "currentlab_pcb_design_v2";
+  const pcbDesign = {
+    padDia: PAD_DIA, drillDia: PAD_DRILL,
+    traceWidth: 0.35, powerTraceWidth: 0.8,
+    margin: 24, grid: 5,
+    ratsnestMode: "all", ratsnestOpacity: 0.45,
+    board: null, padOverrides: {},
+    selectedPad: null, selectedComp: null
+  };
+  function normalizePcbDesign(raw) {
+    if (!raw || typeof raw !== "object") return;
+    const num = (v, fallback, min, max) => Number.isFinite(Number(v)) ? clampNum(Number(v), min, max) : fallback;
+    pcbDesign.padDia = num(raw.padDia, pcbDesign.padDia, 0.6, 8);
+    pcbDesign.drillDia = num(raw.drillDia, pcbDesign.drillDia, 0.2, 6);
+    if (pcbDesign.drillDia >= pcbDesign.padDia) pcbDesign.drillDia = Math.max(0.2, pcbDesign.padDia * 0.55);
+    pcbDesign.traceWidth = num(raw.traceWidth, pcbDesign.traceWidth, 0.15, 5);
+    pcbDesign.powerTraceWidth = num(raw.powerTraceWidth, pcbDesign.powerTraceWidth, 0.15, 8);
+    pcbDesign.margin = num(raw.margin, pcbDesign.margin, 0, 400);
+    pcbDesign.grid = num(raw.grid, pcbDesign.grid, 1, 50);
+    pcbDesign.ratsnestMode = ["all", "selected", "off"].includes(raw.ratsnestMode) ? raw.ratsnestMode : "all";
+    pcbDesign.ratsnestOpacity = num(raw.ratsnestOpacity, pcbDesign.ratsnestOpacity, 0.05, 1);
+    pcbDesign.board = raw.board && raw.board.w > 0 && raw.board.h > 0
+      ? { w: clampNum(Number(raw.board.w), 10, 2000), h: clampNum(Number(raw.board.h), 10, 2000) } : null;
+    pcbDesign.padOverrides = {};
+    if (raw.padOverrides && typeof raw.padOverrides === "object") {
+      for (const [k, v] of Object.entries(raw.padOverrides)) {
+        if (!v || typeof v !== "object") continue;
+        const ov = {};
+        if (Number.isFinite(Number(v.dx))) ov.dx = Number(v.dx);
+        if (Number.isFinite(Number(v.dy))) ov.dy = Number(v.dy);
+        if (Number.isFinite(Number(v.dia))) ov.dia = clampNum(Number(v.dia), 0.4, 10);
+        if (Number.isFinite(Number(v.drill))) ov.drill = clampNum(Number(v.drill), 0.1, 8);
+        if (v.shape === "square" || v.shape === "circle") ov.shape = v.shape;
+        if (Object.keys(ov).length) pcbDesign.padOverrides[k] = ov;
+      }
+    }
+  }
+  function loadPcbDesign() {
+    try {
+      const raw = localStorage.getItem(PCB_DESIGN_KEY);
+      if (raw) normalizePcbDesign(JSON.parse(raw));
+    } catch (_) {}
+  }
+  function savePcbDesign() {
+    try {
+      localStorage.setItem(PCB_DESIGN_KEY, JSON.stringify({
+        padDia: pcbDesign.padDia, drillDia: pcbDesign.drillDia,
+        traceWidth: pcbDesign.traceWidth, powerTraceWidth: pcbDesign.powerTraceWidth,
+        margin: pcbDesign.margin, grid: pcbDesign.grid,
+        ratsnestMode: pcbDesign.ratsnestMode, ratsnestOpacity: pcbDesign.ratsnestOpacity,
+        board: pcbDesign.board, padOverrides: pcbDesign.padOverrides
+      }));
+    } catch (_) {}
+  }
+  function exportPcbProjectState() {
+    return {
+      padDia: pcbDesign.padDia, drillDia: pcbDesign.drillDia,
+      traceWidth: pcbDesign.traceWidth, powerTraceWidth: pcbDesign.powerTraceWidth,
+      margin: pcbDesign.margin, grid: pcbDesign.grid,
+      ratsnestMode: pcbDesign.ratsnestMode, ratsnestOpacity: pcbDesign.ratsnestOpacity,
+      board: pcbDesign.board ? { w: pcbDesign.board.w, h: pcbDesign.board.h } : null,
+      padOverrides: JSON.parse(JSON.stringify(pcbDesign.padOverrides || {}))
+    };
+  }
+  function importPcbProjectState(raw) {
+    normalizePcbDesign(raw);
+    savePcbDesign();
+    if (pcbModalState && pcbModalState.refresh) pcbModalState.refresh();
+  }
+  loadPcbDesign();
 
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (ch) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -305,22 +375,29 @@
     const T = window.COMP_TYPE || {};
     const parts = components.filter((c) => c.type !== T.PCB);
     const pcbs = components.filter((c) => c.type === T.PCB);
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    let natMinX = Infinity, natMinY = Infinity, natMaxX = -Infinity, natMaxY = -Infinity;
     for (const p of pcbs) {
       const b = p.getBounds();
-      minX = Math.min(minX, b.x); minY = Math.min(minY, b.y);
-      maxX = Math.max(maxX, b.x + b.w); maxY = Math.max(maxY, b.y + b.h);
+      natMinX = Math.min(natMinX, b.x); natMinY = Math.min(natMinY, b.y);
+      natMaxX = Math.max(natMaxX, b.x + b.w); natMaxY = Math.max(natMaxY, b.y + b.h);
     }
     for (const c of parts) {
       const b = c.getBounds();
-      minX = Math.min(minX, b.x - 12); minY = Math.min(minY, b.y - 12);
-      maxX = Math.max(maxX, b.x + b.w + 12); maxY = Math.max(maxY, b.y + b.h + 12);
+      natMinX = Math.min(natMinX, b.x - 12); natMinY = Math.min(natMinY, b.y - 12);
+      natMaxX = Math.max(natMaxX, b.x + b.w + 12); natMaxY = Math.max(natMaxY, b.y + b.h + 12);
     }
-    if (!isFinite(minX)) { minX = -500; minY = -350; maxX = 500; maxY = 350; }
-    const margin = pcbs.length ? 0 : 24;
-    const bx = minX - margin, by = minY - margin;
-    const bw = Math.max(120, maxX - minX + margin * 2), bh = Math.max(80, maxY - minY + margin * 2);
-    const board = { x: bx, y: by, w: bw, h: bh, W: bw * MM_PER_PX, H: bh * MM_PER_PX };
+    if (!isFinite(natMinX)) { natMinX = -500; natMinY = -350; natMaxX = 500; natMaxY = 350; }
+    let board;
+    if (pcbDesign.board && pcbDesign.board.w > 0 && pcbDesign.board.h > 0) {
+      const cx = (natMinX + natMaxX) / 2, cy = (natMinY + natMaxY) / 2;
+      const bw = pcbDesign.board.w / MM_PER_PX, bh = pcbDesign.board.h / MM_PER_PX;
+      board = { x: cx - bw / 2, y: cy - bh / 2, w: bw, h: bh, W: pcbDesign.board.w, H: pcbDesign.board.h, auto: false };
+    } else {
+      const margin = pcbDesign.margin;
+      const bx = natMinX - margin, by = natMinY - margin;
+      const bw = Math.max(120, natMaxX - natMinX + margin * 2), bh = Math.max(80, natMaxY - natMinY + margin * 2);
+      board = { x: bx, y: by, w: bw, h: bh, W: bw * MM_PER_PX, H: bh * MM_PER_PX, auto: true };
+    }
     const toMm = (x, y) => ({ x: (x - board.x) * MM_PER_PX, y: (y - board.y) * MM_PER_PX });
     const netlist = buildNetlist();
     const refs = assignReferences(parts);
@@ -343,11 +420,18 @@
       });
       for (let i = 0; i < c.pins.length; i++) {
         const gp = c.getPinGlobal(i);
-        const pt = toMm(gp.x, gp.y);
+        const base = toMm(gp.x, gp.y);
+        const key = `${c.uid}:${i}`;
+        const ov = pcbDesign.padOverrides[key] || {};
+        const x = base.x + (Number(ov.dx) || 0), y = base.y + (Number(ov.dy) || 0);
+        let dia = Number(ov.dia) || pcbDesign.padDia;
+        let drill = Number(ov.drill) || pcbDesign.drillDia;
+        if (drill >= dia) drill = Math.max(0.15, dia * 0.55);
         pads.push({
-          comp: c, ref, pin: i, pinName: c.pins[i].name, x: pt.x, y: pt.y,
-          dia: PAD_DIA, drill: PAD_DRILL,
-          connected: connected.has(`${c.uid}:${i}`)
+          comp: c, ref, pin: i, pinName: c.pins[i].name, x, y,
+          baseX: base.x, baseY: base.y, dx: Number(ov.dx) || 0, dy: Number(ov.dy) || 0,
+          dia, drill, shape: ov.shape || "circle", key, override: !!pcbDesign.padOverrides[key],
+          connected: connected.has(key)
         });
       }
     }
@@ -360,9 +444,27 @@
         pts = [toMm(a.x, a.y), toMm(b.x, b.y)];
       }
       const high = [w.c1.type, w.c2.type].some((t) => t === T.POWER || t === T.HV_POWER || t === T.GND) || Math.abs(w.current || 0) > 0.5;
-      traces.push({ wire: w, pts, width: high ? 0.8 : 0.35 });
+      traces.push({ wire: w, pts, width: high ? pcbDesign.powerTraceWidth : pcbDesign.traceWidth });
     }
-    return { board, parts, refs, nets: netlist.nets, pinNet: netlist.pinNet, pads, footprints, traces, connected };
+    const padByKey = new Map(pads.map((p) => [p.key, p]));
+    const netPoints = netlist.nets.map((net) => ({
+      name: net.name, id: net.id,
+      points: net.pins.map((p) => {
+        const pad = padByKey.get(`${p.comp.uid}:${p.pin}`);
+        return pad ? { x: pad.x, y: pad.y, key: pad.key } : null;
+      }).filter(Boolean),
+      comps: Array.from(new Set(net.pins.map((p) => p.comp)))
+    }));
+    // 未连接引脚生成到最近同元件引脚的提示飞线（便于观察）
+    const airwires = [];
+    for (const net of netPoints) {
+      if (net.points.length < 2) continue;
+      const base = net.points[0];
+      for (let i = 1; i < net.points.length; i++) {
+        airwires.push({ x1: base.x, y1: base.y, x2: net.points[i].x, y2: net.points[i].y, net: net.name, comps: net.comps, keys: [base.key, net.points[i].key] });
+      }
+    }
+    return { board, parts, refs, nets: netlist.nets, pinNet: netlist.pinNet, pads, footprints, traces, connected, netPoints, airwires };
   }
 
   function pcbDrc(layout) {
@@ -395,12 +497,15 @@
     const o = Object.assign({ showTop: true, showSilk: true, showRatsnest: true, showDrills: true }, opts || {});
     const W = layout.board.W, H = layout.board.H;
     const scene = newScene(W, H, "#07130f");
+    const selectedPadKey = o.selectedPad != null ? o.selectedPad : pcbDesign.selectedPad;
+    const selectedComp = o.selectedComp || pcbDesign.selectedComp;
     // board substrate
     scene.rect(0, 0, W, H, { fill: "#0b3a2d", stroke: "#2dd4bf", lw: 0.25, r: 1.2 });
     scene.rect(0.8, 0.8, W - 1.6, H - 1.6, { stroke: "rgba(45,212,191,.28)", lw: 0.12, r: 0.8 });
     // grid
-    for (let x = 5; x < W; x += 5) scene.line(x, 0, x, H, { stroke: "rgba(45,212,191,.08)", lw: 0.08 });
-    for (let y = 5; y < H; y += 5) scene.line(0, y, W, y, { stroke: "rgba(45,212,191,.08)", lw: 0.08 });
+    const grid = pcbDesign.grid || 5;
+    for (let x = grid; x < W; x += grid) scene.line(x, 0, x, H, { stroke: "rgba(45,212,191,.10)", lw: 0.07 });
+    for (let y = grid; y < H; y += grid) scene.line(0, y, W, y, { stroke: "rgba(45,212,191,.10)", lw: 0.07 });
     // mounting holes
     if (W > 20 && H > 20) {
       for (const [hx, hy] of [[4, 4], [W - 4, 4], [4, H - 4], [W - 4, H - 4]]) {
@@ -408,17 +513,18 @@
       }
     }
     // ratsnest / airwires
-    if (o.showRatsnest) {
-      for (const net of layout.nets) {
-        const pins = layout.pinsForNet ? layout.pinsForNet(net) : net.pins.map((p) => {
-          const gp = p.comp.getPinGlobal(p.pin);
-          return { x: (gp.x - layout.board.x) * MM_PER_PX, y: (gp.y - layout.board.y) * MM_PER_PX };
-        });
-        if (pins.length < 2) continue;
-        const base = pins[0];
-        for (let i = 1; i < pins.length; i++) {
-          scene.line(base.x, base.y, pins[i].x, pins[i].y, { stroke: "rgba(125,211,252,.28)", lw: 0.12, dash: [1.2, 1.2] });
+    const rmode = o.ratsnestMode || (o.showRatsnest === false ? "off" : pcbDesign.ratsnestMode);
+    const rop = pcbDesign.ratsnestOpacity != null ? pcbDesign.ratsnestOpacity : 0.45;
+    let airCount = 0;
+    if (rmode !== "off") {
+      for (const aw of layout.airwires || []) {
+        if (rmode === "selected") {
+          if (!selectedPadKey && !selectedComp) continue;
+          if (selectedPadKey && !aw.keys.includes(selectedPadKey)) continue;
+          if (!selectedPadKey && selectedComp && !aw.comps.includes(selectedComp)) continue;
         }
+        scene.line(aw.x1, aw.y1, aw.x2, aw.y2, { stroke: `rgba(125,211,252,${Math.min(1, rop)})`, lw: 0.12, dash: [1.2, 1.1] });
+        airCount++;
       }
     }
     // copper traces
@@ -426,19 +532,28 @@
       for (const tr of layout.traces) {
         if (!tr.pts.length) continue;
         scene.poly(tr.pts, { stroke: "#d99a2b", lw: tr.width, closed: false, opacity: 0.95 });
-        scene.poly(tr.pts, { stroke: "#ffc65c", lw: Math.max(0.12, tr.width * 0.35), closed: false, opacity: 0.55 });
+        scene.poly(tr.pts, { stroke: "#ffc65c", lw: Math.max(0.1, tr.width * 0.35), closed: false, opacity: 0.55 });
       }
     }
     // pads
     for (const p of layout.pads) {
-      scene.circle(p.x, p.y, p.dia / 2, { fill: "#fbbf24", stroke: "#7c4a06", lw: 0.12 });
+      const selected = selectedPadKey === p.key;
+      if (p.shape === "square") {
+        scene.rect(p.x - p.dia / 2, p.y - p.dia / 2, p.dia, p.dia, { fill: "#fbbf24", stroke: selected ? "#38bdf8" : "#7c4a06", lw: selected ? 0.22 : 0.12 });
+      } else {
+        scene.circle(p.x, p.y, p.dia / 2, { fill: "#fbbf24", stroke: selected ? "#38bdf8" : "#7c4a06", lw: selected ? 0.22 : 0.12 });
+      }
       if (o.showDrills) scene.circle(p.x, p.y, p.drill / 2, { fill: "#07110f" });
+      if (selected) {
+        scene.circle(p.x, p.y, p.dia / 2 + 0.45, { stroke: "#38bdf8", lw: 0.16 });
+      }
     }
     // footprints silkscreen
     if (o.showSilk) {
       for (const f of layout.footprints) {
-        scene.rect(f.x, f.y, f.w, f.h, { stroke: "rgba(226,232,240,.78)", lw: 0.16, r: 0.4, dash: [0.7, 0.5] });
-        scene.text(f.x + 0.4, f.y - 0.55, `${f.ref} ${f.value}`.slice(0, 26), { fill: "#e2e8f0", font: "1.05px system-ui, sans-serif", sizePx: 1.05 });
+        const selected = selectedComp === f.comp;
+        scene.rect(f.x, f.y, f.w, f.h, { stroke: selected ? "#fbbf24" : "rgba(226,232,240,.78)", lw: selected ? 0.22 : 0.16, r: 0.4, dash: selected ? [] : [0.7, 0.5] });
+        scene.text(f.x + 0.4, f.y - 0.55, `${f.ref} ${f.value}`.slice(0, 26), { fill: selected ? "#fde68a" : "#e2e8f0", font: "1.05px system-ui, sans-serif", sizePx: 1.05 });
       }
     }
     return scene;
@@ -477,27 +592,37 @@
     let s = gerberHeader("Profile,NP") + apertureDefs([0.15]);
     s += "D10*\n" + moveCmd(0, 0) + drawCmd(W, 0) + "\n" + drawCmd(W, H) + "\n" + drawCmd(0, H) + "\n" + drawCmd(0, 0) + "\nM02*\n";
     files.push({ name: "currentstar-Edge_Cuts.gbr", data: s });
-    // F_Cu traces + pads
-    const widths = layout.traces.map((t) => t.width).concat([PAD_DIA, PAD_DRILL]);
-    const uniqW = Array.from(new Set(widths.map((w) => Number(w.toFixed(3))))).sort((a, b) => a - b);
-    const ap = (w) => 10 + uniqW.findIndex((x) => Math.abs(x - Number(w.toFixed(3))) < 1e-6);
-    s = gerberHeader("Copper,L1,Top") + apertureDefs(uniqW);
+    // F_Cu traces + pads (respect edited pad shapes/diameters and trace widths)
+    const apList = [], apMap = new Map();
+    const apCode = (kind, w, h) => {
+      const key = `${kind}:${Number(w).toFixed(3)}:${Number(h || w).toFixed(3)}`;
+      if (!apMap.has(key)) { apMap.set(key, 10 + apList.length); apList.push({ kind, w: Number(w), h: Number(h || w) }); }
+      return apMap.get(key);
+    };
+    for (const tr of layout.traces) apCode("C", tr.width, tr.width);
+    for (const p of layout.pads) apCode(p.shape === "square" ? "R" : "C", p.dia, p.dia);
+    const apDefs = apList.map((a, i) => a.kind === "R"
+      ? `%ADD${10 + i}R,${a.w.toFixed(3)}X${a.h.toFixed(3)}*%`
+      : `%ADD${10 + i}C,${a.w.toFixed(3)}*%`).join("\n") + "\n";
+    s = gerberHeader("Copper,L1,Top") + apDefs;
     for (const tr of layout.traces) {
       if (!tr.pts.length) continue;
-      s += `D${ap(tr.width)}*\n`;
+      s += `D${apCode("C", tr.width, tr.width)}*\n`;
       const p0 = tr.pts[0];
       s += moveCmd(p0.x, gy(p0.y)) + "\n";
       for (let i = 1; i < tr.pts.length; i++) {
         const p = tr.pts[i]; s += drawCmd(p.x, gy(p.y)) + "\n";
       }
     }
-    s += `D${ap(PAD_DIA)}*\n`;
-    for (const p of layout.pads) s += flashCmd(p.x, gy(p.y)) + "\n";
+    for (const p of layout.pads) {
+      s += `D${apCode(p.shape === "square" ? "R" : "C", p.dia, p.dia)}*\n`;
+      s += flashCmd(p.x, gy(p.y)) + "\n";
+    }
     s += "M02*\n";
     files.push({ name: "currentstar-F_Cu.gbr", data: s });
     // B_Cu (bare placeholder layer)
     files.push({ name: "currentstar-B_Cu.gbr", data: gerberHeader("Copper,L2,Bot") + "%ADD10C,0.200000*%\nD10*\nM02*\n" });
-    // Silkscreen outlines + labels approximated with strokes/lines rectangle + designator omitted
+    // Silkscreen outlines
     s = gerberHeader("Legend,Top") + apertureDefs([0.15]);
     for (const f of layout.footprints) {
       const x1 = f.x, y1 = gy(f.y), x2 = f.x + f.w, y2 = gy(f.y + f.h);
@@ -505,9 +630,21 @@
     }
     s += "M02*\n";
     files.push({ name: "currentstar-F_Silkscreen.gbr", data: s });
-    // Excellon drill
-    let drill = "M48\nFMAT,2\nMETRIC,TZ\nT1C0.800\n%\nT1\n";
-    for (const p of layout.pads) drill += `X${p.x.toFixed(3)}Y${p.y.toFixed(3)}\n`;
+    // Excellon drill: group by individual drill diameter
+    const drillGroups = new Map();
+    for (const p of layout.pads) {
+      const key = Number(p.drill).toFixed(3);
+      if (!drillGroups.has(key)) drillGroups.set(key, []);
+      drillGroups.get(key).push(p);
+    }
+    const drillSizes = Array.from(drillGroups.keys()).sort((a, b) => Number(a) - Number(b));
+    let drill = "M48\nFMAT,2\nMETRIC,TZ\n";
+    drillSizes.forEach((d, i) => { drill += `T${i + 1}C${d}\n`; });
+    drill += "%\n";
+    drillSizes.forEach((d, i) => {
+      drill += `T${i + 1}\n`;
+      for (const p of drillGroups.get(d)) drill += `X${p.x.toFixed(3)}Y${p.y.toFixed(3)}\n`;
+    });
     drill += "M30\n";
     files.push({ name: "currentstar.drl", data: drill });
     // BOM + readme
@@ -538,10 +675,15 @@
       .cs-body{flex:1;min-height:0;display:flex;overflow:hidden}
       .cs-stage{flex:1;min-width:0;min-height:0;position:relative;background:#060c17}
       .cs-stage canvas{width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
-      .cs-side{flex:0 0 250px;min-height:0;overflow:auto;border-left:1px solid #223a58;padding:12px;background:#0a1220;font-size:12px;line-height:1.55}
+      .cs-side{flex:0 0 300px;min-height:0;overflow:auto;border-left:1px solid #223a58;padding:12px;background:#0a1220;font-size:12px;line-height:1.55}
       .cs-side h4{margin:10px 0 6px;color:#93c5fd;font-size:12px}
-      .cs-side label{display:flex;align-items:center;gap:6px;margin:5px 0;color:#cbd5e1;cursor:pointer}
+      .cs-side label{display:flex;align-items:center;gap:6px;margin:5px 0;color:#cbd5e1;cursor:pointer;flex-wrap:wrap}
       .cs-side .cs-row{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+      .cs-side .cs-field{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0;color:#cbd5e1}
+      .cs-side .cs-field input[type="number"],.cs-side .cs-field select,.cs-side input[type="number"]{width:86px;background:#07111f;border:1px solid #2f4a6b;border-radius:5px;color:#dbeafe;padding:3px 5px;font-size:11px;outline:none}
+      .cs-side .cs-field input[type="range"]{width:120px;accent-color:#38bdf8}
+      .cs-side .cs-field input:focus,.cs-side .cs-field select:focus{border-color:#38bdf8}
+      .cs-side .cs-field input:disabled{opacity:.45}
       .cs-side .cs-stat{color:#8aa2c2;font-size:11.5px;margin:3px 0}
       .cs-side .cs-ok{color:#86efac}.cs-side .cs-warn{color:#fca5a5}
       .cs-side ul{margin:4px 0 0;padding-left:16px;color:#fca5a5}
@@ -602,17 +744,31 @@
   /* ===================== PCB modal ===================== */
   let pcbModalState = null;
   function openPcbModal() {
-    const el = getModal("pcbModal", "PCB 板图 · DRC 与导出");
-    el.querySelector(".cs-head h3").textContent = "PCB 板图 · DRC 与导出";
+    const el = getModal("pcbModal", "PCB 板图 · 可编辑设计与导出");
+    el.querySelector(".cs-head h3").textContent = "PCB 板图 · 可编辑设计与导出";
     const actions = el.querySelector(".cs-actions");
     const body = el.querySelector(".cs-body");
-    body.innerHTML = `<div class="cs-stage"><canvas id="pcbCanvas"></canvas><div class="cs-hint">拖动平移 · 滚轮缩放</div></div>
+    body.innerHTML = `<div class="cs-stage"><canvas id="pcbCanvas"></canvas><div class="cs-hint">拖动焊盘/元件编辑 · 拖动空白平移 · 滚轮缩放</div></div>
       <aside class="cs-side">
         <h4>显示图层</h4>
         <label><input type="checkbox" id="pcbShowTop" checked> 顶层铜箔与走线</label>
         <label><input type="checkbox" id="pcbShowSilk" checked> 丝印与元件框</label>
-        <label><input type="checkbox" id="pcbShowRatsnest" checked> 飞线（未布线连接）</label>
         <label><input type="checkbox" id="pcbShowDrills" checked> 钻孔</label>
+        <h4>飞线设置</h4>
+        <div class="cs-field"><span>飞线模式</span><select id="pcbRatsnestMode"><option value="all">全部网络</option><option value="selected">仅选中对象</option><option value="off">隐藏飞线</option></select></div>
+        <div class="cs-field"><span>透明度</span><input type="range" id="pcbRatsnestOpacity" min="0.1" max="1" step="0.05"></div>
+        <h4>默认加工参数</h4>
+        <div class="cs-field"><span>焊盘直径 mm</span><input type="number" id="pcbPadDia" min="0.6" max="8" step="0.1"></div>
+        <div class="cs-field"><span>钻孔直径 mm</span><input type="number" id="pcbDrillDia" min="0.2" max="6" step="0.1"></div>
+        <div class="cs-field"><span>信号线宽 mm</span><input type="number" id="pcbTraceW" min="0.15" max="5" step="0.05"></div>
+        <div class="cs-field"><span>电源线宽 mm</span><input type="number" id="pcbPowerTraceW" min="0.15" max="8" step="0.05"></div>
+        <div class="cs-field"><span>网格 mm</span><input type="number" id="pcbGridSize" min="1" max="50" step="1"></div>
+        <h4>板框尺寸</h4>
+        <label><input type="checkbox" id="pcbAutoBoard"> 自动适配电路（边距 mm：<input type="number" id="pcbMargin" min="0" max="400" step="2" style="width:56px">）</label>
+        <div class="cs-field"><span>板宽 mm</span><input type="number" id="pcbBoardW" min="10" max="2000" step="1"></div>
+        <div class="cs-field"><span>板高 mm</span><input type="number" id="pcbBoardH" min="10" max="2000" step="1"></div>
+        <h4>选中对象</h4>
+        <div id="pcbInspector"></div>
         <h4>导出</h4>
         <div class="cs-row">
           <button class="cs-btn primary" id="pcbExportSvg" type="button">导出 SVG</button>
@@ -622,59 +778,245 @@
           <button class="cs-btn" id="pcbExportBom" type="button">导出 BOM CSV</button>
           <button class="cs-btn" id="pcbZoomReset" type="button">复位视图</button>
         </div>
+        <div class="cs-row">
+          <button class="cs-btn danger" id="pcbResetDesign" type="button">重置 PCB 参数</button>
+        </div>
         <h4>设计规则检查（DRC）</h4>
         <div id="pcbStats"></div>
         <div id="pcbDrc"></div>
         <h4>说明</h4>
-        <div class="cs-stat">比例：10 px = 1 mm。导出 Gerber 包含边框、顶层铜箔、丝印轮廓、底层占位与 Excellon 钻孔。</div>
+        <div class="cs-stat">10 px = 1 mm。可拖动元件改变位置，拖动焊盘调整焊盘位置；选中后在「选中对象」中精确修改焊盘/钻孔。参数会随工程保存并参与 SVG/Gerber/BOM 导出。</div>
       </aside>`;
     actions.innerHTML = `<button class="cs-btn danger" id="pcbClose" type="button">关闭</button>`;
     el.querySelector("#pcbClose").onclick = () => closeModal(el);
     const view = { zoom: 1, panX: 0, panY: 0 };
     const canvas = el.querySelector("#pcbCanvas");
-    const redraw = () => {
-      const layout = getPcbLayout();
-      const scene = buildPcbScene(layout, {
-        showTop: el.querySelector("#pcbShowTop").checked,
-        showSilk: el.querySelector("#pcbShowSilk").checked,
-        showRatsnest: el.querySelector("#pcbShowRatsnest").checked,
-        showDrills: el.querySelector("#pcbShowDrills").checked
-      });
-      renderScene(canvas, scene, view);
+    let layout = getPcbLayout();
+    let selectedPadKey = pcbDesign.selectedPad;
+    let selectedComp = pcbDesign.selectedComp;
+    let drag = null;
+
+    const getTransform = () => {
+      const rect = canvas.getBoundingClientRect();
+      const cw = Math.max(10, rect.width), ch = Math.max(10, rect.height);
+      const W = layout.board.W, H = layout.board.H;
+      const scale = Math.min(cw / W, ch / H) * view.zoom;
+      const ox = (cw - W * scale) / 2 + view.panX;
+      const oy = (ch - H * scale) / 2 + view.panY;
+      return { rect, scale, ox, oy };
+    };
+    const clientToPcb = (clientX, clientY, t) => {
+      const tr = t || getTransform();
+      return { x: (clientX - tr.rect.left - tr.ox) / tr.scale, y: (clientY - tr.rect.top - tr.oy) / tr.scale };
+    };
+
+    const setInputValue = (id, v) => { const inp = el.querySelector(id); if (inp && document.activeElement !== inp) inp.value = v; };
+    const syncSettingsInputs = () => {
+      setInputValue("#pcbPadDia", pcbDesign.padDia);
+      setInputValue("#pcbDrillDia", pcbDesign.drillDia);
+      setInputValue("#pcbTraceW", pcbDesign.traceWidth);
+      setInputValue("#pcbPowerTraceW", pcbDesign.powerTraceWidth);
+      setInputValue("#pcbGridSize", pcbDesign.grid);
+      setInputValue("#pcbMargin", pcbDesign.margin);
+      setInputValue("#pcbRatsnestOpacity", pcbDesign.ratsnestOpacity);
+      const mode = el.querySelector("#pcbRatsnestMode"); if (mode) mode.value = pcbDesign.ratsnestMode;
+      const auto = el.querySelector("#pcbAutoBoard");
+      if (auto) auto.checked = !pcbDesign.board;
+      const bw = el.querySelector("#pcbBoardW"), bh = el.querySelector("#pcbBoardH");
+      if (bw && document.activeElement !== bw) { bw.disabled = !pcbDesign.board; bw.value = layout.board.W.toFixed(1); }
+      if (bh && document.activeElement !== bh) { bh.disabled = !pcbDesign.board; bh.value = layout.board.H.toFixed(1); }
+      const mg = el.querySelector("#pcbMargin"); if (mg) mg.disabled = !!pcbDesign.board;
+    };
+
+    const updateStatsAndDrc = () => {
       const drc = pcbDrc(layout);
-      el.querySelector("#pcbStats").innerHTML = `<div class="cs-stat">板框：${layout.board.W.toFixed(1)} × ${layout.board.H.toFixed(1)} mm</div>
+      el.querySelector("#pcbStats").innerHTML = `<div class="cs-stat">板框：${layout.board.W.toFixed(1)} × ${layout.board.H.toFixed(1)} mm${layout.board.auto ? "（自动）" : "（手动）"}</div>
         <div class="cs-stat">元件：${layout.footprints.length} · 焊盘：${layout.pads.length} · 走线：${layout.traces.length} · 网络：${layout.nets.length}</div>`;
       el.querySelector("#pcbDrc").innerHTML = drc.ok
         ? `<div class="cs-stat cs-ok">✓ DRC 检查通过</div>`
         : `<div class="cs-stat cs-warn">发现 ${drc.issues.length} 项提示：</div><ul>${drc.issues.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
     };
-    for (const id of ["#pcbShowTop", "#pcbShowSilk", "#pcbShowRatsnest", "#pcbShowDrills"]) {
-      el.querySelector(id).onchange = redraw;
-    }
-    el.querySelector("#pcbZoomReset").onclick = () => { view.zoom = 1; view.panX = 0; view.panY = 0; redraw(); };
+
+    const renderInspector = () => {
+      const box = el.querySelector("#pcbInspector");
+      if (!box) return;
+      const pad = selectedPadKey ? layout.pads.find((p) => p.key === selectedPadKey) : null;
+      const foot = selectedComp ? layout.footprints.find((f) => f.comp === selectedComp) : null;
+      if (pad) {
+        box.innerHTML = `<div class="cs-stat"><b>焊盘：${esc(pad.ref)}.${esc(pad.pinName)}</b></div>
+          <div class="cs-field"><span>X mm</span><input type="number" id="pcbPadX" step="0.1" value="${pad.x.toFixed(2)}"></div>
+          <div class="cs-field"><span>Y mm</span><input type="number" id="pcbPadY" step="0.1" value="${pad.y.toFixed(2)}"></div>
+          <div class="cs-field"><span>焊盘直径 mm</span><input type="number" id="pcbPadDiaSel" step="0.1" min="0.4" max="10" value="${pad.dia.toFixed(2)}"></div>
+          <div class="cs-field"><span>钻孔直径 mm</span><input type="number" id="pcbPadDrillSel" step="0.1" min="0.1" max="8" value="${pad.drill.toFixed(2)}"></div>
+          <div class="cs-field"><span>形状</span><select id="pcbPadShape"><option value="circle"${pad.shape === "circle" ? " selected" : ""}>圆形</option><option value="square"${pad.shape === "square" ? " selected" : ""}>方形</option></select></div>
+          <div class="cs-row"><button class="cs-btn" id="pcbPadReset" type="button">恢复此焊盘默认</button></div>`;
+        const ov = () => { if (!pcbDesign.padOverrides[pad.key]) pcbDesign.padOverrides[pad.key] = {}; return pcbDesign.padOverrides[pad.key]; };
+        const commitPad = (fn) => { fn(ov()); savePcbDesign(); layoutVersion++; redraw(false); };
+        box.querySelector("#pcbPadX").onchange = (ev) => { const v = Number(ev.target.value); if (Number.isFinite(v)) commitPad((o) => { o.dx = v - pad.baseX; }); };
+        box.querySelector("#pcbPadY").onchange = (ev) => { const v = Number(ev.target.value); if (Number.isFinite(v)) commitPad((o) => { o.dy = v - pad.baseY; }); };
+        box.querySelector("#pcbPadDiaSel").onchange = (ev) => { const v = clampNum(Number(ev.target.value) || pcbDesign.padDia, 0.4, 10); commitPad((o) => { o.dia = v; if ((o.drill || pcbDesign.drillDia) >= v) o.drill = Math.max(0.1, v * 0.55); }); renderInspector(); };
+        box.querySelector("#pcbPadDrillSel").onchange = (ev) => { const v = clampNum(Number(ev.target.value) || pcbDesign.drillDia, 0.1, 8); commitPad((o) => { o.drill = Math.min(v, (o.dia || pcbDesign.padDia) - 0.05); }); renderInspector(); };
+        box.querySelector("#pcbPadShape").onchange = (ev) => { commitPad((o) => { o.shape = ev.target.value; }); renderInspector(); };
+        box.querySelector("#pcbPadReset").onclick = () => { delete pcbDesign.padOverrides[pad.key]; savePcbDesign(); layoutVersion++; redraw(true); };
+        return;
+      }
+      if (foot) {
+        box.innerHTML = `<div class="cs-stat"><b>元件：${esc(foot.ref)} · ${esc(foot.value)}</b></div>
+          <div class="cs-field"><span>X mm</span><input type="number" id="pcbCompX" step="0.5" value="${((foot.comp.x - layout.board.x) * MM_PER_PX).toFixed(2)}"></div>
+          <div class="cs-field"><span>Y mm</span><input type="number" id="pcbCompY" step="0.5" value="${((foot.comp.y - layout.board.y) * MM_PER_PX).toFixed(2)}"></div>
+          <div class="cs-stat">可直接在板图上拖动元件，焊盘和走线会跟随更新。</div>`;
+        box.querySelector("#pcbCompX").onchange = (ev) => { const v = Number(ev.target.value); if (!Number.isFinite(v)) return; saveUndo(); foot.comp.x = layout.board.x + v / MM_PER_PX; layoutVersion++; if (typeof autoRouteWires === "function") autoRouteWires(); redraw(true); };
+        box.querySelector("#pcbCompY").onchange = (ev) => { const v = Number(ev.target.value); if (!Number.isFinite(v)) return; saveUndo(); foot.comp.y = layout.board.y + v / MM_PER_PX; layoutVersion++; if (typeof autoRouteWires === "function") autoRouteWires(); redraw(true); };
+        return;
+      }
+      box.innerHTML = `<div class="cs-stat">点击板图上的焊盘或元件以编辑位置、焊盘直径、钻孔与形状。</div>`;
+    };
+
+    const redraw = (updateInspector) => {
+      layout = getPcbLayout();
+      if (selectedPadKey && !layout.pads.some((p) => p.key === selectedPadKey)) selectedPadKey = null;
+      if (selectedComp && !layout.footprints.some((f) => f.comp === selectedComp)) selectedComp = null;
+      const scene = buildPcbScene(layout, {
+        showTop: el.querySelector("#pcbShowTop").checked,
+        showSilk: el.querySelector("#pcbShowSilk").checked,
+        showDrills: el.querySelector("#pcbShowDrills").checked,
+        ratsnestMode: pcbDesign.ratsnestMode,
+        selectedPad: selectedPadKey, selectedComp
+      });
+      renderScene(canvas, scene, view);
+      updateStatsAndDrc();
+      syncSettingsInputs();
+      if (updateInspector) renderInspector();
+    };
+
+    // ---- editing controls ----
+    const bindNumber = (id, apply) => {
+      const inp = el.querySelector(id); if (!inp) return;
+      inp.onchange = () => { const v = Number(inp.value); if (!Number.isFinite(v)) return; apply(v); savePcbDesign(); layoutVersion++; redraw(true); };
+    };
+    bindNumber("#pcbPadDia", (v) => { pcbDesign.padDia = clampNum(v, 0.6, 8); if (pcbDesign.drillDia >= pcbDesign.padDia) pcbDesign.drillDia = Math.max(0.2, pcbDesign.padDia * 0.55); });
+    bindNumber("#pcbDrillDia", (v) => { pcbDesign.drillDia = Math.min(clampNum(v, 0.2, 6), pcbDesign.padDia - 0.05); });
+    bindNumber("#pcbTraceW", (v) => { pcbDesign.traceWidth = clampNum(v, 0.15, 5); });
+    bindNumber("#pcbPowerTraceW", (v) => { pcbDesign.powerTraceWidth = clampNum(v, 0.15, 8); });
+    bindNumber("#pcbGridSize", (v) => { pcbDesign.grid = clampNum(v, 1, 50); });
+    bindNumber("#pcbMargin", (v) => { pcbDesign.margin = clampNum(v, 0, 400); });
+    bindNumber("#pcbBoardW", (v) => { if (pcbDesign.board) { pcbDesign.board.w = clampNum(v, 10, 2000); } else { pcbDesign.board = { w: clampNum(v, 10, 2000), h: layout.board.H }; } });
+    bindNumber("#pcbBoardH", (v) => { if (pcbDesign.board) { pcbDesign.board.h = clampNum(v, 10, 2000); } else { pcbDesign.board = { w: layout.board.W, h: clampNum(v, 10, 2000) }; } });
+    el.querySelector("#pcbAutoBoard").onchange = (ev) => { pcbDesign.board = ev.target.checked ? null : { w: layout.board.W, h: layout.board.H }; savePcbDesign(); redraw(true); };
+    el.querySelector("#pcbRatsnestMode").onchange = (ev) => { pcbDesign.ratsnestMode = ev.target.value; savePcbDesign(); redraw(false); };
+    const rop = el.querySelector("#pcbRatsnestOpacity");
+    rop.oninput = () => { pcbDesign.ratsnestOpacity = clampNum(Number(rop.value) || 0.45, 0.05, 1); savePcbDesign(); redraw(false); };
+    el.querySelector("#pcbShowTop").onchange = () => redraw(false);
+    el.querySelector("#pcbShowSilk").onchange = () => redraw(false);
+    el.querySelector("#pcbShowDrills").onchange = () => redraw(false);
+    el.querySelector("#pcbZoomReset").onclick = () => { view.zoom = 1; view.panX = 0; view.panY = 0; redraw(false); };
+    el.querySelector("#pcbResetDesign").onclick = () => {
+      if (!window.confirm("确定重置所有 PCB 焊盘/钻孔/板框/飞线设置为默认吗？")) return;
+      normalizePcbDesign({ padDia: PAD_DIA, drillDia: PAD_DRILL, traceWidth: 0.35, powerTraceWidth: 0.8, margin: 24, grid: 5, ratsnestMode: "all", ratsnestOpacity: 0.45, board: null, padOverrides: {} });
+      selectedPadKey = null; selectedComp = null; pcbDesign.selectedPad = null; pcbDesign.selectedComp = null;
+      savePcbDesign(); layoutVersion++; redraw(true);
+    };
     el.querySelector("#pcbExportSvg").onclick = () => {
-      const layout = getPcbLayout();
-      const scene = buildPcbScene(layout, { showTop: true, showSilk: true, showRatsnest: false, showDrills: true });
+      const lay = getPcbLayout();
+      const scene = buildPcbScene(lay, { showTop: true, showSilk: true, showDrills: true, ratsnestMode: "off", selectedPad: null, selectedComp: null });
       downloadText(`PCB_${stamp()}.svg`, sceneToSvg(scene, { unit: "mm" }), "image/svg+xml;charset=utf-8");
     };
     el.querySelector("#pcbExportGerber").onclick = () => {
-      const layout = getPcbLayout();
-      const blob = makeZip(buildGerberFiles(layout));
-      downloadBlob(`PCB_Gerber_${stamp()}.zip`, blob);
+      const lay = getPcbLayout();
+      downloadBlob(`PCB_Gerber_${stamp()}.zip`, makeZip(buildGerberFiles(lay)));
     };
     el.querySelector("#pcbExportBom").onclick = () => {
-      const layout = getPcbLayout();
-      downloadText(`PCB_BOM_${stamp()}.csv`, "\ufeff" + buildBomCsv(layout), "text/csv;charset=utf-8");
+      const lay = getPcbLayout();
+      downloadText(`PCB_BOM_${stamp()}.csv`, "\ufeff" + buildBomCsv(lay), "text/csv;charset=utf-8");
     };
-    attachPanZoom(canvas, view, redraw);
+
+    // ---- canvas editing: select/drag pads and components, pan elsewhere ----
+    canvas.addEventListener("pointerdown", (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      const t = getTransform();
+      const pt = clientToPcb(e.clientX, e.clientY, t);
+      const tol = 9 / t.scale;
+      let hitPad = null;
+      for (let i = layout.pads.length - 1; i >= 0; i--) {
+        const p = layout.pads[i];
+        if (Math.hypot(pt.x - p.x, pt.y - p.y) <= Math.max(p.dia / 2, 0.8) + tol) { hitPad = p; break; }
+      }
+      if (hitPad) {
+        selectedPadKey = hitPad.key; selectedComp = hitPad.comp;
+        pcbDesign.selectedPad = selectedPadKey; pcbDesign.selectedComp = selectedComp;
+        drag = { type: "pad", key: hitPad.key, lastX: pt.x, lastY: pt.y, t, moved: false, undo: false };
+      } else {
+        let hitFoot = null;
+        for (let i = layout.footprints.length - 1; i >= 0; i--) {
+          const f = layout.footprints[i];
+          if (pt.x >= f.x && pt.x <= f.x + f.w && pt.y >= f.y && pt.y <= f.y + f.h) { hitFoot = f; break; }
+        }
+        if (hitFoot) {
+          selectedComp = hitFoot.comp; selectedPadKey = null;
+          pcbDesign.selectedComp = selectedComp; pcbDesign.selectedPad = null;
+          drag = { type: "comp", comp: hitFoot.comp, lastX: pt.x, lastY: pt.y, t, moved: false, undo: false };
+        } else {
+          selectedPadKey = null; selectedComp = null; pcbDesign.selectedPad = null; pcbDesign.selectedComp = null;
+          drag = { type: "pan", lastClientX: e.clientX, lastClientY: e.clientY };
+        }
+      }
+      try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+      if (e.cancelable) e.preventDefault();
+      redraw(true);
+    });
+    canvas.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      if (drag.type === "pan") {
+        view.panX += e.clientX - drag.lastClientX; view.panY += e.clientY - drag.lastClientY;
+        drag.lastClientX = e.clientX; drag.lastClientY = e.clientY;
+        redraw(false);
+        return;
+      }
+      const pt = clientToPcb(e.clientX, e.clientY, drag.t);
+      const dx = pt.x - drag.lastX, dy = pt.y - drag.lastY;
+      if (!drag.moved && Math.hypot(dx, dy) < 0.08) return;
+      if (!drag.undo) { try { saveUndo(); } catch (_) {} drag.undo = true; }
+      drag.moved = true;
+      if (drag.type === "pad") {
+        const ov = pcbDesign.padOverrides[drag.key] || (pcbDesign.padOverrides[drag.key] = {});
+        ov.dx = (Number(ov.dx) || 0) + dx; ov.dy = (Number(ov.dy) || 0) + dy;
+        drag.lastX = pt.x; drag.lastY = pt.y;
+        savePcbDesign(); layoutVersion++;
+        redraw(false);
+      } else if (drag.type === "comp") {
+        drag.comp.x += dx / MM_PER_PX; drag.comp.y += dy / MM_PER_PX;
+        drag.lastX = pt.x; drag.lastY = pt.y;
+        layoutVersion++;
+        redraw(false);
+      }
+    });
+    const endDrag = (e) => {
+      if (!drag) return;
+      const d = drag; drag = null;
+      try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+      if (d.type === "comp" && d.moved) {
+        if (typeof autoRouteWires === "function") autoRouteWires(); else if (typeof render === "function") render();
+      }
+      savePcbDesign();
+      redraw(true);
+    };
+    canvas.addEventListener("pointerup", endDrag);
+    canvas.addEventListener("pointercancel", endDrag);
+    canvas.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      view.zoom = clampNum(view.zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12), 0.3, 8);
+      redraw(false);
+    }, { passive: false });
+
     el._onClose = null;
     openModal(el);
-    requestAnimationFrame(redraw);
-    pcbModalState = { el, redraw };
+    syncSettingsInputs();
+    requestAnimationFrame(() => { redraw(true); });
+    pcbModalState = { el, redraw, refresh: () => { if (el.classList.contains("open")) redraw(true); } };
   }
 
   /* ===================== 3D simulation modal ===================== */
-  let view3d = { open: false, rotZ: -0.55, elev: 0.82, zoom: 1, auto: true, raf: 0, drag: false, lx: 0, ly: 0 };
+  let view3d = { open: false, rotZ: 0.65, elev: 0.78, zoom: 1, auto: true, raf: 0, drag: false, lx: 0, ly: 0 };
   function resize3dCanvas(canvas) {
     const dpr = window.devicePixelRatio || 1;
     const rect = canvas.getBoundingClientRect();
@@ -714,6 +1056,196 @@
     if (c.type === T.BUZZER) return "#a855f7";
     return "#64748b";
   }
+  function face3(p3, pts3, fill, stroke, lw) {
+    const pts = pts3.map((v) => p3(v[0], v[1], v[2]));
+    const depth = pts.reduce((s, p) => s + p.depth, 0) / pts.length;
+    return { pts, depth, fill, stroke: stroke === undefined ? "rgba(0,0,0,.22)" : stroke, lw: lw || 0.6 };
+  }
+  function drawFaces3(ctx, faces) {
+    faces.sort((a, b) => a.depth - b.depth);
+    for (const f of faces) {
+      if (!f.pts || !f.pts.length) continue;
+      ctx.beginPath();
+      ctx.moveTo(f.pts[0].x, f.pts[0].y);
+      for (let i = 1; i < f.pts.length; i++) ctx.lineTo(f.pts[i].x, f.pts[i].y);
+      ctx.closePath();
+      if (f.fill) { ctx.fillStyle = f.fill; ctx.fill(); }
+      if (f.stroke) { ctx.strokeStyle = f.stroke; ctx.lineWidth = f.lw || 0.6; ctx.stroke(); }
+    }
+  }
+  function draw3DFrustum(ctx, p3, x1, y1, x2, y2, z0, z1, color, inset) {
+    const ins = Math.min(inset == null ? Math.min(0.32, (x2 - x1) * 0.08, (y2 - y1) * 0.08) : inset, (x2 - x1) / 4, (y2 - y1) / 4);
+    const tx1 = x1 + ins, ty1 = y1 + ins, tx2 = x2 - ins, ty2 = y2 - ins;
+    const faces = [
+      face3(p3, [[tx1, ty1, z1], [tx2, ty1, z1], [tx2, ty2, z1], [tx1, ty2, z1]], shadeColor(color, 26), "rgba(255,255,255,.25)", 0.7),
+      face3(p3, [[x1, y1, z0], [x2, y1, z0], [tx2, ty1, z1], [tx1, ty1, z1]], shadeColor(color, -18)),
+      face3(p3, [[x2, y1, z0], [x2, y2, z0], [tx2, ty2, z1], [tx2, ty1, z1]], shadeColor(color, -34)),
+      face3(p3, [[x2, y2, z0], [x1, y2, z0], [tx1, ty2, z1], [tx2, ty2, z1]], shadeColor(color, -18)),
+      face3(p3, [[x1, y2, z0], [x1, y1, z0], [tx1, ty1, z1], [tx1, ty2, z1]], shadeColor(color, -28))
+    ];
+    drawFaces3(ctx, faces);
+  }
+  function draw3DCylVertical(ctx, p3, cx, cy, r, z0, z1, side, top, seg) {
+    const n = seg || 18, faces = [];
+    for (let i = 0; i < n; i++) {
+      const a1 = i / n * Math.PI * 2, a2 = (i + 1) / n * Math.PI * 2;
+      const x1 = cx + Math.cos(a1) * r, y1 = cy + Math.sin(a1) * r;
+      const x2 = cx + Math.cos(a2) * r, y2 = cy + Math.sin(a2) * r;
+      const shade = -22 + 28 * Math.cos((a1 + a2) / 2 + 0.8);
+      faces.push(face3(p3, [[x1, y1, z0], [x2, y2, z0], [x2, y2, z1], [x1, y1, z1]], shadeColor(side, shade), "rgba(0,0,0,.16)", 0.5));
+    }
+    const topPts = [];
+    for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; topPts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r, z1]); }
+    faces.push(face3(p3, topPts, top || shadeColor(side, 30), "rgba(255,255,255,.28)", 0.7));
+    drawFaces3(ctx, faces);
+  }
+  function draw3DCylX(ctx, p3, cx, cy, len, r, zc, color, capColor, seg) {
+    const half = len / 2, n = seg || 16, faces = [];
+    for (let i = 0; i < n; i++) {
+      const a1 = i / n * Math.PI * 2, a2 = (i + 1) / n * Math.PI * 2;
+      const y1 = cy + Math.cos(a1) * r, z1 = zc + Math.sin(a1) * r;
+      const y2 = cy + Math.cos(a2) * r, z2 = zc + Math.sin(a2) * r;
+      const shade = -22 + 26 * Math.cos((a1 + a2) / 2 + 0.7);
+      faces.push(face3(p3, [[cx - half, y1, z1], [cx + half, y1, z1], [cx + half, y2, z2], [cx - half, y2, z2]], shadeColor(color, shade), "rgba(0,0,0,.16)", 0.5));
+    }
+    for (const end of [-half, half]) {
+      const cap = [];
+      for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; cap.push([cx + end, cy + Math.cos(a) * r, zc + Math.sin(a) * r]); }
+      faces.push(face3(p3, cap, shadeColor(capColor || color, end < 0 ? -12 : 8), "rgba(255,255,255,.22)", 0.6));
+    }
+    drawFaces3(ctx, faces);
+  }
+  function draw3DComponent(ctx, p3, layout, f, scale) {
+    const T = window.COMP_TYPE || {};
+    const c = f.comp, col = compColor(c), h = compHeight(c);
+    const x1 = f.x, y1 = f.y, x2 = f.x + f.w, y2 = f.y + f.h;
+    const cx = f.centerX, cy = f.centerY;
+    const isIC = c.type === T.MCU || /^ic/.test(c.type) || c.type === T.CMP || c.type === T.REG7805;
+    const isRes = [T.RESISTOR, T.POT, T.LDR, T.NTC, T.PTC, T.HUMID, T.DIODE, T.SCHOTTKY, T.ZENER, T.FUSE].includes(c.type);
+    const isCap = c.type === T.CAP;
+    const isInd = c.type === T.INDUCTOR;
+    const isLED = c.type === T.LED;
+    const isLamp = c.type === T.LAMP;
+    const isSwitch = [T.SWITCH, T.PUSHBUTTON, T.SPDT, T.RELAY, T.REED, T.HV_BREAKER, T.HV_ISOLATOR, T.CONTACTOR].includes(c.type);
+    const isPower = c.type === T.POWER || c.type === T.HV_POWER;
+    const isCylindrical = [T.BUZZER, T.MOTOR, T.FACTORY_FAN, T.WATER_PUMP, T.SERVO, T.ELECTROMAGNET, T.TESLA, T.INDUCTION_MOTOR].includes(c.type);
+    const pads = layout.pads.filter((p) => p.comp === c);
+    if (isIC) {
+      const inset = Math.min(1.0, f.w * 0.08, f.h * 0.1);
+      draw3DFrustum(ctx, p3, x1 + inset, y1 + inset, x2 - inset, y2 - inset, 0.12, h, "#1f2937", 0.32);
+      for (const p of pads) {
+        draw3DFrustum(ctx, p3, p.x - 0.26, p.y - 0.26, p.x + 0.26, p.y + 0.26, 0.05, 0.62, "#cbd5e1", 0.04);
+      }
+      draw3DCylVertical(ctx, p3, x1 + inset + 1.0, y1 + inset + 1.0, 0.45, h + 0.01, h + 0.03, "#0b1220", "#0b1220", 10);
+    } else if (isRes) {
+      const horiz = f.w >= f.h;
+      const len = (horiz ? f.w : f.h) * 0.78;
+      const r = Math.min(1.1, Math.max(0.55, (horiz ? f.h : f.w) * 0.27));
+      const zc = Math.max(0.55, h * 0.58);
+      if (horiz) {
+        draw3DCylX(ctx, p3, cx, cy, len, r, zc, col);
+        const bandColors = ["#111827", "#dc2626", "#f59e0b", "#fbbf24", "#e5e7eb"];
+        if (c.type === T.RESISTOR || c.type === T.POT || c.type === T.LDR || c.type === T.NTC || c.type === T.PTC || c.type === T.HUMID) {
+          for (let i = 0; i < 4; i++) {
+            const bx = cx + (i - 1.5) * len * 0.16;
+            draw3DCylX(ctx, p3, bx, cy, len * 0.085, r * 1.035, zc, bandColors[i + 1], bandColors[i + 1], 12);
+          }
+        } else if (c.type === T.DIODE || c.type === T.SCHOTTKY || c.type === T.ZENER) {
+          draw3DCylX(ctx, p3, cx + len * 0.28, cy, len * 0.1, r * 1.04, zc, "#d1d5db", "#d1d5db", 12);
+        } else if (c.type === T.FUSE) {
+          draw3DCylX(ctx, p3, cx, cy, len * 0.35, r * 1.04, zc, "#e5e7eb", "#e5e7eb", 12);
+        }
+      } else {
+        draw3DFrustum(ctx, p3, x1 + 0.3, y1 + 0.3, x2 - 0.3, y2 - 0.3, 0.1, h, col, 0.25);
+      }
+      for (const p of pads) draw3DCylVertical(ctx, p3, p.x, p.y, Math.min(r * 0.45, 0.4), 0, 0.25, "#cbd5e1", "#e2e8f0", 8);
+    } else if (isCap) {
+      const r = Math.min(f.w, f.h) * 0.32;
+      draw3DCylVertical(ctx, p3, cx, cy, r, 0.12, h, "#2563eb", "#cbd5e1", 20);
+      draw3DFrustum(ctx, p3, cx - r * 0.42, cy - r * 0.52, cx + r * 0.3, cy - r * 0.32, h + 0.01, h + 0.06, "#93c5fd", 0.02);
+      draw3DFrustum(ctx, p3, cx - r * 1.01, cy + r * 0.25, cx - r * 0.82, cy + r * 0.72, 0.2, h * 0.96, "#e0f2fe", 0.01);
+    } else if (isInd) {
+      const r = Math.min(f.w, f.h) * 0.32;
+      draw3DCylVertical(ctx, p3, cx, cy, r, 0.12, h * 0.7, "#3f3f46", "#27272a", 16);
+      for (let i = 0; i < 5; i++) {
+        const z = 0.25 + i * (h * 0.55 / 4);
+        draw3DCylVertical(ctx, p3, cx, cy, r * 1.07, z, z + 0.14, "#d97706", "#f59e0b", 16);
+      }
+      draw3DCylVertical(ctx, p3, cx, cy, r * 0.55, h * 0.68, h * 0.78, "#52525b", "#71717a", 12);
+    } else if (isLED) {
+      const r = Math.min(f.w, f.h) * 0.28;
+      draw3DCylVertical(ctx, p3, cx, cy, r * 0.9, 0.12, h * 0.55, "#94a3b8", "#cbd5e1", 12);
+      const on = !!c.ledOn;
+      const q = p3(cx, cy, h * 0.75);
+      const rad = Math.max(5, r * scale * q.persp * 1.15);
+      const g = ctx.createRadialGradient(q.x - rad * 0.35, q.y - rad * 0.45, rad * 0.1, q.x, q.y, rad);
+      if (on) { g.addColorStop(0, "#fff7bf"); g.addColorStop(0.35, "#fde047"); g.addColorStop(0.8, "#f97316"); g.addColorStop(1, "#7c2d12"); }
+      else { g.addColorStop(0, "#fca5a5"); g.addColorStop(0.45, "#ef4444"); g.addColorStop(1, "#7f1d1d"); }
+      ctx.beginPath(); ctx.arc(q.x, q.y, rad, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 0.8; ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(q.x - rad * 0.3, q.y - rad * 0.38, rad * 0.28, rad * 0.18, -0.5, 0, Math.PI * 2); ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.fill();
+    } else if (isLamp) {
+      const r = Math.min(f.w, f.h) * 0.3;
+      draw3DCylVertical(ctx, p3, cx, cy, r * 0.85, 0.12, h * 0.35, "#94a3b8", "#cbd5e1", 12);
+      const on = (c.lampLevel || 0) > 0.05 || c.ledOn;
+      const q = p3(cx, cy, h * 0.7);
+      const rad = Math.max(7, r * scale * q.persp * 1.5);
+      const g = ctx.createRadialGradient(q.x - rad * 0.35, q.y - rad * 0.4, rad * 0.15, q.x, q.y, rad);
+      if (on) { g.addColorStop(0, "#ffffff"); g.addColorStop(0.35, "#fef08a"); g.addColorStop(0.8, "#f59e0b"); g.addColorStop(1, "rgba(180,83,9,.75)"); }
+      else { g.addColorStop(0, "rgba(226,232,240,.85)"); g.addColorStop(0.6, "rgba(148,163,184,.55)"); g.addColorStop(1, "rgba(71,85,105,.45)"); }
+      ctx.beginPath(); ctx.arc(q.x, q.y, rad, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 0.8; ctx.stroke();
+    } else if (isSwitch) {
+      draw3DFrustum(ctx, p3, x1 + 0.2, y1 + 0.2, x2 - 0.2, y2 - 0.2, 0.1, h * 0.55, col, 0.25);
+      if (c.type === T.PUSHBUTTON) {
+        draw3DCylVertical(ctx, p3, cx, cy, Math.min(f.w, f.h) * 0.22, h * 0.55, h + 0.35, c.closed ? "#ef4444" : "#f87171", "#fecaca", 16);
+      } else {
+        const closed = !!c.closed;
+        const z = h + (closed ? 0.16 : 0.42);
+        draw3DBoxLine(ctx, p3, [[x1 + f.w * 0.2, cy - f.h * 0.12, z], [x2 - f.w * 0.2, cy + (closed ? f.h * 0.1 : -f.h * 0.1), z]], "#e2e8f0", Math.max(2, Math.min(f.w, f.h) * 0.12 * scale));
+        draw3DCylVertical(ctx, p3, x1 + f.w * 0.22, cy - f.h * 0.12, 0.3, h * 0.5, z + 0.1, "#cbd5e1", "#f1f5f9", 10);
+        draw3DCylVertical(ctx, p3, x2 - f.w * 0.22, cy + (closed ? f.h * 0.1 : -f.h * 0.1), 0.3, h * 0.5, z + 0.1, "#cbd5e1", "#f1f5f9", 10);
+      }
+    } else if (isPower) {
+      draw3DFrustum(ctx, p3, x1 + 0.35, y1 + 0.35, x2 - 0.35, y2 - 0.35, 0.1, h, col, 0.4);
+      draw3DFrustum(ctx, p3, x1 + 0.4, y1 + 0.4, x1 + f.w * 0.35, y2 - 0.4, h + 0.01, h + 0.08, "#fca5a5", 0.05);
+      for (const p of pads) draw3DCylVertical(ctx, p3, p.x, p.y, 0.55, 0.08, 0.55, "#d4d4d8", "#f4f4f5", 12);
+    } else if (isCylindrical) {
+      const r = Math.min(f.w, f.h) * 0.3;
+      if (c.type === T.BUZZER) {
+        draw3DCylVertical(ctx, p3, cx, cy, r, 0.12, h, "#1f2937", "#111827", 18);
+        draw3DCylVertical(ctx, p3, cx, cy, r * 0.35, h + 0.01, h + 0.03, "#020617", "#020617", 12);
+      } else if (c.type === T.TESLA) {
+        draw3DCylVertical(ctx, p3, cx, cy, r, 0.12, h * 0.3, "#475569", "#64748b", 16);
+        draw3DCylVertical(ctx, p3, cx, cy, r * 0.28, h * 0.3, h * 1.25, "#b45309", "#f59e0b", 14);
+        draw3DCylVertical(ctx, p3, cx, cy, r * 0.55, h * 1.25, h * 1.42, "#cbd5e1", "#e2e8f0", 14);
+      } else {
+        draw3DCylX(ctx, p3, cx, cy, f.w * 0.72, Math.min(f.h * 0.32, 2.2), h * 0.55, col);
+        const spin = (c.motorOn ? simTime * 8 : 0);
+        draw3DBoxLine(ctx, p3, [[cx, cy, h * 0.55], [cx + Math.cos(spin) * f.w * 0.22, cy + Math.sin(spin) * f.w * 0.22, h * 0.72]], "#e2e8f0", 2.2);
+      }
+    } else {
+      draw3DFrustum(ctx, p3, x1 + 0.2, y1 + 0.2, x2 - 0.2, y2 - 0.2, 0.1, h, col, 0.32);
+      for (const p of pads) draw3DCylVertical(ctx, p3, p.x, p.y, 0.3, 0.08, 0.3, "#cbd5e1", "#e2e8f0", 8);
+    }
+    // component label pill
+    if (scale > 1.6) {
+      const lp = p3(cx, cy, h + 0.35);
+      const txt = f.ref;
+      ctx.font = "bold 10px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      const tw = ctx.measureText(txt).width + 8;
+      ctx.fillStyle = "rgba(4,10,20,.72)"; roundRectPath(ctx, lp.x - tw / 2, lp.y - 8, tw, 16, 5); ctx.fill();
+      ctx.strokeStyle = "rgba(125,211,252,.35)"; ctx.lineWidth = 0.7; ctx.stroke();
+      ctx.fillStyle = "#e2e8f0"; ctx.fillText(txt, lp.x, lp.y + 0.5);
+    }
+  }
+  function draw3DBoxLine(ctx, p3, pts3, color, width) {
+    ctx.beginPath();
+    const p0 = p3(pts3[0][0], pts3[0][1], pts3[0][2]);
+    ctx.moveTo(p0.x, p0.y);
+    for (let i = 1; i < pts3.length; i++) { const q = p3(pts3[i][0], pts3[i][1], pts3[i][2]); ctx.lineTo(q.x, q.y); }
+    ctx.strokeStyle = color; ctx.lineWidth = Math.max(1.2, width || 2); ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.stroke();
+  }
   function draw3DFrame() {
     const modal = document.getElementById("view3DModal");
     if (!view3d.open || !modal) return;
@@ -722,9 +1254,13 @@
     const { w, h, dpr } = resize3dCanvas(canvas);
     const ctx = canvas.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const bg = ctx.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, "#071426"); bg.addColorStop(1, "#030811");
+    const bg = ctx.createRadialGradient(w * 0.5, h * 0.38, 20, w * 0.5, h * 0.5, Math.max(w, h) * 0.75);
+    bg.addColorStop(0, "#0e203a"); bg.addColorStop(0.55, "#071426"); bg.addColorStop(1, "#02060d");
     ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+    // subtle floor grid
+    ctx.strokeStyle = "rgba(56,189,248,.05)"; ctx.lineWidth = 1;
+    for (let x = 0; x < w; x += 42) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+    for (let y = 0; y < h; y += 42) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
     const layout = getPcbLayout();
     if (!layout.footprints.length) {
       ctx.fillStyle = "#8aa2c2"; ctx.font = "15px system-ui, sans-serif"; ctx.textAlign = "center";
@@ -732,80 +1268,77 @@
       view3d.raf = requestAnimationFrame(draw3DFrame);
       return;
     }
-    if (view3d.auto && !view3d.drag) view3d.rotZ += 0.006;
-    const W = layout.board.W, H = layout.board.H;
-    const scale = Math.min(w / (Math.max(W, H) * 1.45 + 30), h / (Math.max(W, H) * 1.05 + 30)) * view3d.zoom;
-    const cx = w / 2, cy = h * 0.58;
-    const cz = Math.cos(view3d.rotZ), sz = Math.sin(view3d.rotZ);
+    if (view3d.auto && !view3d.drag) view3d.rotZ -= 0.0045;
+    const W = layout.board.W, H = layout.board.H, maxDim = Math.max(W, H);
+    const baseScale = Math.min(w / (maxDim * 1.65 + 36), h / (maxDim * 1.25 + 36)) * view3d.zoom * 1.68;
+    const cx = w * 0.5, cy = h * 0.56;
+    const caz = Math.cos(view3d.rotZ), saz = Math.sin(view3d.rotZ);
     const ce = Math.cos(view3d.elev), se = Math.sin(view3d.elev);
+    const camDist = maxDim * 2.7 + 90;
     const p3 = (x, y, z) => {
       const rx0 = x - W / 2, ry0 = y - H / 2;
-      const rx = rx0 * cz - ry0 * sz;
-      const ry = rx0 * sz + ry0 * cz;
-      return { x: cx + rx * scale, y: cy + (ry * ce - (z || 0) * se) * scale, depth: ry * se + (z || 0) * ce };
+      const rx = rx0 * caz - ry0 * saz;
+      const ry = rx0 * saz + ry0 * caz;
+      const sy0 = ry * ce - (z || 0) * se;
+      const depth = ry * se + (z || 0) * ce;
+      const persp = camDist / Math.max(80, camDist - depth);
+      return { x: cx + rx * baseScale * persp, y: cy + sy0 * baseScale * persp, depth, persp };
     };
+    // soft shadow under board
+    const shadowPts = [[0, 0, -BOARD_THICKNESS - 0.4], [W, 0, -BOARD_THICKNESS - 0.4], [W, H, -BOARD_THICKNESS - 0.4], [0, H, -BOARD_THICKNESS - 0.4]].map((v) => p3(v[0], v[1], v[2]));
+    ctx.save(); ctx.filter = "blur(10px)"; ctx.fillStyle = "rgba(0,0,0,.55)";
+    ctx.beginPath(); ctx.moveTo(shadowPts[0].x, shadowPts[0].y + 18);
+    for (let i = 1; i < 4; i++) ctx.lineTo(shadowPts[i].x, shadowPts[i].y + 18);
+    ctx.closePath(); ctx.fill(); ctx.restore();
     // board slab
     const zt = 0, zb = -BOARD_THICKNESS;
     const top = [p3(0, 0, zt), p3(W, 0, zt), p3(W, H, zt), p3(0, H, zt)];
     const bot = [p3(0, 0, zb), p3(W, 0, zb), p3(W, H, zb), p3(0, H, zb)];
+    const boardFaces = [];
+    for (const [i, j, shade] of [[0, 1, -26], [1, 2, -38], [2, 3, -26], [3, 0, -32]]) {
+      boardFaces.push(face3(p3, [[top[i].x, top[i].y, 0], [top[j].x, top[j].y, 0], [bot[j].x, bot[j].y, zb], [bot[i].x, bot[i].y, zb]], shadeColor("#0a3a2b", shade), "rgba(0,0,0,.25)", 0.6));
+    }
+    drawFaces3(ctx, boardFaces);
     ctx.beginPath(); ctx.moveTo(top[0].x, top[0].y); for (let i = 1; i < 4; i++) ctx.lineTo(top[i].x, top[i].y); ctx.closePath();
-    ctx.fillStyle = "#0b3a2d"; ctx.fill(); ctx.strokeStyle = "#2dd4bf"; ctx.lineWidth = 1.2; ctx.stroke();
-    // board sides
-    for (const [i, j] of [[0, 1], [1, 2], [2, 3], [3, 0]]) {
-      ctx.beginPath();
-      ctx.moveTo(top[i].x, top[i].y); ctx.lineTo(top[j].x, top[j].y);
-      ctx.lineTo(bot[j].x, bot[j].y); ctx.lineTo(bot[i].x, bot[i].y); ctx.closePath();
-      ctx.fillStyle = "#082a21"; ctx.fill(); ctx.strokeStyle = "rgba(45,212,191,.45)"; ctx.lineWidth = 0.8; ctx.stroke();
+    const boardGrad = ctx.createLinearGradient(top[0].x, top[0].y, top[2].x, top[2].y);
+    boardGrad.addColorStop(0, "#0f4b38"); boardGrad.addColorStop(0.5, "#0a3527"); boardGrad.addColorStop(1, "#082b20");
+    ctx.fillStyle = boardGrad; ctx.fill(); ctx.strokeStyle = "rgba(52,211,153,.75)"; ctx.lineWidth = 1.1; ctx.stroke();
+    // inner board border silkscreen
+    ctx.beginPath();
+    const b0 = p3(1.2, 1.2, 0.02), b1 = p3(W - 1.2, 1.2, 0.02), b2 = p3(W - 1.2, H - 1.2, 0.02), b3 = p3(1.2, H - 1.2, 0.02);
+    ctx.moveTo(b0.x, b0.y); ctx.lineTo(b1.x, b1.y); ctx.lineTo(b2.x, b2.y); ctx.lineTo(b3.x, b3.y); ctx.closePath();
+    ctx.strokeStyle = "rgba(226,232,240,.22)"; ctx.lineWidth = 0.8; ctx.stroke();
+    // mounting holes
+    if (W > 20 && H > 20) {
+      for (const [hx, hy] of [[4, 4], [W - 4, 4], [4, H - 4], [W - 4, H - 4]]) {
+        const q = p3(hx, hy, 0.03);
+        ctx.beginPath(); ctx.ellipse(q.x, q.y, Math.max(4, 1.8 * baseScale * q.persp), Math.max(2.4, 1.8 * baseScale * q.persp * 0.38), 0, 0, Math.PI * 2);
+        ctx.fillStyle = "#cbd5e1"; ctx.fill(); ctx.strokeStyle = "#475569"; ctx.lineWidth = 0.8; ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(q.x, q.y, Math.max(2.2, 0.95 * baseScale * q.persp), Math.max(1.4, 0.95 * baseScale * q.persp * 0.38), 0, 0, Math.PI * 2);
+        ctx.fillStyle = "#04100c"; ctx.fill();
+      }
     }
     // copper traces on top
     for (const tr of layout.traces) {
       if (!tr.pts.length) continue;
       ctx.beginPath();
-      const p0 = p3(tr.pts[0].x, tr.pts[0].y, 0.08);
+      const p0 = p3(tr.pts[0].x, tr.pts[0].y, 0.06);
       ctx.moveTo(p0.x, p0.y);
-      for (let i = 1; i < tr.pts.length; i++) { const p = p3(tr.pts[i].x, tr.pts[i].y, 0.08); ctx.lineTo(p.x, p.y); }
-      ctx.strokeStyle = "#f0b44a"; ctx.lineWidth = Math.max(1.2, tr.width * scale * 0.9); ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.stroke();
+      for (let i = 1; i < tr.pts.length; i++) { const p = p3(tr.pts[i].x, tr.pts[i].y, 0.06); ctx.lineTo(p.x, p.y); }
+      ctx.strokeStyle = "rgba(0,0,0,.35)"; ctx.lineWidth = Math.max(1.6, tr.width * baseScale * 1.15); ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.stroke();
+      ctx.strokeStyle = "#e2a43c"; ctx.lineWidth = Math.max(1.2, tr.width * baseScale * 0.9); ctx.stroke();
+      ctx.strokeStyle = "rgba(255,228,128,.78)"; ctx.lineWidth = Math.max(0.6, tr.width * baseScale * 0.32); ctx.stroke();
     }
     // pads
     for (const p of layout.pads) {
-      const q = p3(p.x, p.y, 0.12);
-      ctx.beginPath(); ctx.ellipse(q.x, q.y, Math.max(1.4, PAD_DIA / 2 * scale), Math.max(0.9, PAD_DIA / 2 * scale * Math.max(0.22, ce)), 0, 0, Math.PI * 2);
-      ctx.fillStyle = "#fbbf24"; ctx.fill(); ctx.strokeStyle = "#7c4a06"; ctx.lineWidth = 0.8; ctx.stroke();
+      const q = p3(p.x, p.y, 0.10);
+      const rx = Math.max(2.2, p.dia / 2 * baseScale * q.persp);
+      const ry = Math.max(1.2, p.dia / 2 * baseScale * q.persp * Math.max(0.25, ce));
+      ctx.beginPath(); ctx.ellipse(q.x, q.y + 1.2, rx * 0.95, ry * 0.95, 0, 0, Math.PI * 2); ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.fill();
+      ctx.beginPath(); ctx.ellipse(q.x, q.y, rx, ry, 0, 0, Math.PI * 2); ctx.fillStyle = "#f6c453"; ctx.fill(); ctx.strokeStyle = "#8a5a0c"; ctx.lineWidth = 0.8; ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(q.x, q.y, Math.max(1.1, p.drill / 2 * baseScale * q.persp), Math.max(0.7, p.drill / 2 * baseScale * q.persp * Math.max(0.25, ce)), 0, 0, Math.PI * 2); ctx.fillStyle = "#04100c"; ctx.fill();
     }
-    const items = [];
-    for (const f of layout.footprints) items.push({ kind: "comp", f });
-    items.sort((a, b) => p3(b.f.centerX, b.f.centerY, 0.5).depth - p3(a.f.centerX, a.f.centerY, 0.5).depth);
-    for (const it of items) {
-      const f = it.f, c = f.comp;
-      const hgt = compHeight(c);
-      const x1 = f.x, y1 = f.y, x2 = f.x + f.w, y2 = f.y + f.h;
-      const b0 = p3(x1, y1, 0), b1 = p3(x2, y1, 0), b2 = p3(x2, y2, 0), b3 = p3(x1, y2, 0);
-      const u0 = p3(x1, y1, hgt), u1 = p3(x2, y1, hgt), u2 = p3(x2, y2, hgt), u3 = p3(x1, y2, hgt);
-      const col = compColor(c);
-      // side faces
-      for (const [a, b, c2, d] of [[b0, b1, u1, u0], [b1, b2, u2, u1], [b2, b3, u3, u2], [b3, b0, u0, u3]]) {
-        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c2.x, c2.y); ctx.lineTo(d.x, d.y); ctx.closePath();
-        ctx.fillStyle = shadeColor(col, -35); ctx.fill(); ctx.strokeStyle = "rgba(0,0,0,.35)"; ctx.lineWidth = 0.6; ctx.stroke();
-      }
-      // top face
-      ctx.beginPath(); ctx.moveTo(u0.x, u0.y); ctx.lineTo(u1.x, u1.y); ctx.lineTo(u2.x, u2.y); ctx.lineTo(u3.x, u3.y); ctx.closePath();
-      ctx.fillStyle = shadeColor(col, 12); ctx.fill(); ctx.strokeStyle = "rgba(255,255,255,.22)"; ctx.lineWidth = 0.7; ctx.stroke();
-      // active glow
-      const active = c.ledOn || c.lampLevel > 0.05 || c.motorOn || c.buzzerOn || c.relayOn || c.closed;
-      if (active && (c.type === (window.COMP_TYPE || {}).LED || c.type === (window.COMP_TYPE || {}).LAMP)) {
-        const gp = p3(f.centerX, f.centerY, hgt + 0.2);
-        const g = ctx.createRadialGradient(gp.x, gp.y, 0, gp.x, gp.y, Math.max(14, 2.3 * scale));
-        g.addColorStop(0, "rgba(253,224,71,.95)"); g.addColorStop(0.35, "rgba(250,204,21,.45)"); g.addColorStop(1, "rgba(250,204,21,0)");
-        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(gp.x, gp.y, Math.max(14, 2.3 * scale), 0, Math.PI * 2); ctx.fill();
-      }
-      // label
-      if (scale > 3.2) {
-        const lp = p3(f.centerX, f.centerY, hgt + 0.02);
-        ctx.fillStyle = "#e2e8f0"; ctx.font = "10px system-ui, sans-serif"; ctx.textAlign = "center";
-        ctx.fillText(f.ref, lp.x, lp.y - 4);
-      }
-    }
-    // moving current particles in 3D
+    // current particles on board before components
     for (const tr of layout.traces) {
       const wobj = tr.wire;
       const amp = Math.abs(wobj.avgCurrent != null ? wobj.avgCurrent : (wobj.current || 0));
@@ -814,12 +1347,35 @@
       for (let k = 0; k < count; k++) {
         const t = ((simTime * 0.35 + k / count) % 1 + 1) % 1;
         const pos = samplePolyline(tr.pts, t);
-        const q = p3(pos.x, pos.y, 0.35);
-        ctx.beginPath(); ctx.arc(q.x, q.y, Math.max(1.8, 0.35 * scale), 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(56,189,248,.95)"; ctx.shadowColor = "#38bdf8"; ctx.shadowBlur = 10; ctx.fill(); ctx.shadowBlur = 0;
+        const q = p3(pos.x, pos.y, 0.22);
+        const rad = Math.max(2.2, 0.28 * baseScale * q.persp);
+        ctx.beginPath(); ctx.arc(q.x, q.y, rad * 2.4, 0, Math.PI * 2); ctx.fillStyle = "rgba(56,189,248,.22)"; ctx.fill();
+        ctx.beginPath(); ctx.arc(q.x, q.y, rad, 0, Math.PI * 2); ctx.fillStyle = "#7dd3fc"; ctx.fill();
       }
     }
-    ctx.fillStyle = "rgba(138,162,194,.85)"; ctx.font = "11px system-ui, sans-serif"; ctx.textAlign = "left";
+    // components far -> near
+    const comps = layout.footprints.map((f) => ({ f, depth: p3(f.centerX, f.centerY, compHeight(f.comp) / 2).depth }));
+    comps.sort((a, b) => a.depth - b.depth);
+    for (const it of comps) {
+      const c = it.f.comp;
+      draw3DComponent(ctx, p3, layout, it.f, baseScale);
+      // emissive glow for LED / lamp
+      if ((c.type === (window.COMP_TYPE || {}).LED && c.ledOn) || (c.type === (window.COMP_TYPE || {}).LAMP && c.lampLevel > 0.05)) {
+        const gp = p3(it.f.centerX, it.f.centerY, compHeight(c) + 0.15);
+        const rad = Math.max(18, 3.0 * baseScale * gp.persp);
+        const g = ctx.createRadialGradient(gp.x, gp.y, 0, gp.x, gp.y, rad);
+        g.addColorStop(0, "rgba(255,251,196,.95)"); g.addColorStop(0.28, "rgba(253,224,71,.58)"); g.addColorStop(1, "rgba(250,204,21,0)");
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(gp.x, gp.y, rad, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    // orientation gizmo
+    const gx = 46, gy = h - 46;
+    ctx.save(); ctx.strokeStyle = "#f87171"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx + 28 * caz, gy + 28 * saz * ce); ctx.stroke();
+    ctx.strokeStyle = "#4ade80"; ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx - 28 * saz, gy + 28 * caz * ce); ctx.stroke();
+    ctx.fillStyle = "#f87171"; ctx.font = "10px system-ui"; ctx.fillText("X", gx + 30 * caz + 2, gy + 30 * saz * ce);
+    ctx.fillStyle = "#4ade80"; ctx.fillText("Y", gx - 30 * saz + 2, gy + 30 * caz * ce);
+    ctx.restore();
+    ctx.fillStyle = "rgba(138,162,194,.85)"; ctx.font = "11px system-ui, sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
     ctx.fillText("拖动旋转 · 滚轮缩放 · 实时联动元件状态与电流粒子", 10, h - 10);
     view3d.raf = requestAnimationFrame(draw3DFrame);
   }
@@ -858,7 +1414,7 @@
     body.innerHTML = `<div class="cs-stage"><canvas id="view3DCanvas"></canvas></div>`;
     el.querySelector("#v3dClose").onclick = () => closeModal(el);
     el.querySelector("#v3dAuto").onclick = (e) => { view3d.auto = !view3d.auto; e.target.textContent = "自动旋转：" + (view3d.auto ? "开" : "关"); };
-    el.querySelector("#v3dReset").onclick = () => { view3d.rotZ = -0.55; view3d.elev = 0.82; view3d.zoom = 1; };
+    el.querySelector("#v3dReset").onclick = () => { view3d.rotZ = 0.65; view3d.elev = 0.78; view3d.zoom = 1; };
     el.querySelector("#v3dExport").onclick = () => {
       const canvas = el.querySelector("#view3DCanvas");
       canvas.toBlob((blob) => { if (blob) downloadBlob(`3D_${stamp()}.png`, blob); }, "image/png");
@@ -872,7 +1428,7 @@
     });
     canvas.addEventListener("pointermove", (e) => {
       if (!view3d.drag) return;
-      view3d.rotZ += (e.clientX - view3d.lx) * 0.01;
+      view3d.rotZ -= (e.clientX - view3d.lx) * 0.009;
       view3d.elev = clampNum(view3d.elev - (e.clientY - view3d.ly) * 0.008, 0.18, 1.48);
       view3d.lx = e.clientX; view3d.ly = e.clientY;
     });
@@ -1133,6 +1689,9 @@
     sceneToSvg,
     openPcbModal,
     open3DModal,
-    openSchematicModal
+    openSchematicModal,
+    exportProjectState: exportPcbProjectState,
+    importProjectState: importPcbProjectState,
+    design: pcbDesign
   };
 })();
