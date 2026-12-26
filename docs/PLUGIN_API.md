@@ -1,0 +1,108 @@
+# 插件 API 参考
+
+## 清单文件
+
+`plugins/catalog.json`：
+
+```json
+{
+  "schema": "currentlab.plugins/1",
+  "version": "2.0.0",
+  "plugins": [
+    {
+      "id": "my-plugin",
+      "name": "我的插件",
+      "version": "1.0.0",
+      "category": "extension",
+      "description": "说明",
+      "enabledByDefault": true,
+      "features": ["my-feature"],
+      "components": ["resistor"]
+    }
+  ]
+}
+```
+
+`components` 列出的类型属于该插件；在 Web 与 Python 中禁用插件后，对应元件从元件库隐藏。
+
+## Web API
+
+```js
+const pm = window.CurrentLabPlugins;
+pm.enable("passive", false);           // 禁用基础元件插件
+pm.toggle("presets");                  // 切换预制电路插件
+pm.isComponentEnabled("resistor");     // -> false
+pm.list();                             // 插件元数据数组
+pm.summary();                          // {plugins, enabled, components, commands}
+pm.on("simulation:step", payload => {});
+pm.emit("my-event", { hello: 1 });
+
+const api = pm.registerExternal({
+  id: "my-plugin", name: "我的插件", version: "1.0.0",
+  activate(api) {
+    api.registerCommand("hello", "示例命令", () => "hello");
+    api.registerPreset({ id: "myPreset", name: "我的电路", group: "插件扩展", build(cx, cy) {
+      const p = addAt(COMP_TYPE.POWER, cx - 150, cy, { volt: 5 });
+      const l = addAt(COMP_TYPE.LAMP, cx + 120, cy, {});
+      addAt(COMP_TYPE.GND, cx + 120, cy + 100, {});
+      connectPins(p, 0, l, 0);
+      connectPins(l, 1, components[components.length - 1], 0);
+    }});
+  }
+});
+```
+
+`api` 可用方法：`on/off/emit`、`registerPreset`、`registerCommand`、`registerInstrument`、`getSnapshot`、`getCircuitSummary`、`toast`。
+
+## Python API
+
+```python
+from currentlab.plugin_api import Plugin
+
+def activate(ctx):
+    ctx.register_command("hello", "示例命令", lambda circuit=None: "hello")
+    ctx.on("simulation:step", lambda payload: None)
+    ctx.register_instrument("my-meter", {"description": "自定义仪器"})
+    ctx.register_preset_loader(lambda: [{"id": "p", "name": "我的电路", "group": "插件扩展", "compData": [], "wireData": []}])
+
+PLUGIN = Plugin(id="my-plugin", name="我的插件", version="1.0.0",
+                features=["my-feature"], components=[], activate=activate)
+
+def register(manager):
+    manager.register_external(PLUGIN)
+```
+
+将文件放到仓库根目录 `plugins/` 下，Python 版启动时会自动导入（`register(manager)`）。也可通过 `create_manager().register_external(...)` 动态注册。
+
+## C++ API
+
+```cpp
+Plugin p;
+p.id = "my-plugin";
+p.name = "我的插件";
+p.version = "1.0.0";
+p.enabled = true;
+p.components = {"resistor"};      // 归属元件（用于 component_enabled 检查）
+p.features = {"my-feature"};
+p.activate = [&pm]() {
+  pm.register_command("my.command", "示例命令", [] { return std::string("hello"); }, "my-plugin");
+};
+pm.register_external(p);
+```
+
+`PluginManager` 方法：`register_builtin_catalog`、`register_external`、`enable`、`toggle`、`is_enabled`、`component_enabled`、`enabled_components`、`register_command`、`register_instrument`、`plugins`、`commands`、`instruments`、`enabled_plugin_count`。
+
+## Android 原生桥接
+
+页面中可直接访问：
+
+```js
+window.CurrentLabAndroid.getVersion();
+window.CurrentLabAndroid.getDeviceInfo();
+window.CurrentLabAndroid.getCatalog();
+window.CurrentLabAndroid.getPluginSummary();
+window.CurrentLabAndroid.toast("hello");
+window.CurrentLabAndroid.setFullscreen(true);
+```
+
+`assets/android_bridge.js` 会在 `CurrentLabPlugins` 就绪后注册 `android-shell` 插件，提供设备信息、插件目录检测与全屏命令。

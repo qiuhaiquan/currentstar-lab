@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "currentstar-lab"
+version = "2.0.0"
+description = "电流星实验室 Python 插件版：电路、逻辑门、单片机 PWM 与 229 例预制电路"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "CurrentStar Lab Contributors" }]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Environment :: X11 Applications :: Tk",
+  "Topic :: Education",
+]
+
+[project.scripts]
+currentlab = "currentlab.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["currentlab*"]
+
+[tool.setuptools.package-data]
+currentlab = ["data/*.json"]

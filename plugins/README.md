@@ -1,0 +1,62 @@
+# 插件系统
+
+所有功能都通过插件暴露。统一清单位于 [`catalog.json`](catalog.json)，Web / Python / C++ / Android 共用同一份目录。
+
+## 内置插件（12 个，84 种元件）
+
+| 插件 ID | 名称 | 内容 |
+| --- | --- | --- |
+| `simulation-core` | 仿真核心与瞬态引擎 | 节点电压法、导线寄生电感、RC/RL 瞬态、环境、封装 |
+| `passive` | 基础元件与负载 | 电源、开关、电阻、电容、电感、灯泡、电机、蜂鸣器、继电器、舵机等 18 种 |
+| `semiconductor` | 分立半导体 | 二极管、稳压管、LED、NPN/PNP、NMOS、晶闸管、光耦、比较器、LM7805 等 12 种 |
+| `sensors` | 传感与环境元件 | 光敏、NTC/PTC、太阳能、温控、湿敏 6 种 |
+| `digital-logic` | 数字逻辑与时序 | 8 种逻辑门、D/JK 触发器、七段数码管、时钟 |
+| `ics` | 74HC 集成电路 | 14 种 74HC / 74 系列芯片 |
+| `mcu-pwm` | 可编程单片机与 PWM | D0–D7 MCU、Arduino C++ / MicroPython、真实毫秒 PWM |
+| `wireless` | 无线与通信 | 发射/接收天线、Wi-Fi、蓝牙 |
+| `industrial` | 工业与高压系统 | 高压电源、断路器、接触器、三相电机、工业负载、特斯拉线圈等 13 种 |
+| `maker` | 创客与仿真模块 | PCB、随机发生器、给定积分器、LED 点阵行列屏 |
+| `instruments` | 测量仪器 | 探针、万用表、示波器、逻辑分析仪 |
+| `presets` | 预制电路库 | 14 个分组、229 个电路（`shared/presets.json`） |
+
+## 各语言插件 API
+
+### Web
+
+```js
+window.CurrentLabPlugins.registerExternal({
+  id: "my-plugin", name: "我的插件",
+  activate(api) {
+    api.registerCommand("hello", "打招呼", () => "hello");
+    api.registerPreset({ id: "myPreset", name: "我的电路", group: "插件扩展", build(cx, cy) { /* addAt/connectPins */ } });
+    api.on("simulation:step", payload => {});
+  }
+});
+```
+
+也可直接调用 `window.CurrentLabPlugins.enable("passive", false)` 启用/禁用功能组。右上角「🧩 插件」按钮打开插件管理器。示例：[`examples/sample_plugin.js`](examples/sample_plugin.js)。
+
+### Python
+
+见 [`examples/sample_plugin.py`](examples/sample_plugin.py)。把文件放到仓库 `plugins/` 目录并定义 `register(manager)` 即可自动加载。
+
+### C++
+
+见 [`examples/sample_plugin.cpp`](examples/sample_plugin.cpp)。通过 `PluginManager::register_external` 注册静态插件，或使用 `PluginManager::register_command/register_instrument` 扩展宿主。
+
+## 清单字段
+
+```json
+{
+  "id": "plugin-id",
+  "name": "显示名称",
+  "version": "1.0.0",
+  "category": "core|components|tools|content|extension",
+  "description": "说明",
+  "enabledByDefault": true,
+  "features": ["feature-a"],
+  "components": ["resistor", "lamp"]
+}
+```
+
+`components` 中的类型由各语言运行时实现；禁用插件后，该元件会从元件库中隐藏，仿真时不会阻塞已有电路显示。

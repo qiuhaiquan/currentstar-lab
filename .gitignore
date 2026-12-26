@@ -1,0 +1,21 @@
+# build outputs
+cpp/build/
+android/build/
+python/build/
+python/dist/
+*.egg-info/
+__pycache__/
+*.pyc
+.pytest_cache/
+.vscode/
+
+# local SDK / editor
+local.properties
+.gradle/
+
+# keep release artifacts and generated sources
+!cpp/src/embedded_scenes.cpp
+!cpp/include/currentlab/catalog_data.hpp
+!release/*
+
+*.idsig

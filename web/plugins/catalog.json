@@ -1,0 +1,144 @@
+{
+  "schema": "currentlab.plugins/1",
+  "version": "2.0.0",
+  "product": "电流星实验室 / CurrentStar Lab",
+  "description": "跨 Web / Python / C++ 的统一插件目录。每个功能模块都是一个可独立启用、禁用和扩展的插件。",
+  "plugins": [
+    {
+      "id": "simulation-core",
+      "name": "仿真核心与瞬态引擎",
+      "version": "2.0.0",
+      "category": "core",
+      "description": "节点电压法求解器、导线寄生电感、RC/RL 瞬态、环境参数、封装模块。",
+      "enabledByDefault": true,
+      "features": ["solver", "wire-inductance", "transient", "environment", "packaging"],
+      "components": []
+    },
+    {
+      "id": "passive",
+      "name": "基础元件与负载",
+      "version": "2.0.0",
+      "category": "components",
+      "description": "电源、接地、开关、电阻、电位器、电容、电感、保险丝、灯泡、电机、蜂鸣器、继电器、电表、舵机。",
+      "enabledByDefault": true,
+      "features": ["basic-circuit", "loads"],
+      "components": ["power", "gnd", "switch", "pushbutton", "spdt", "junction", "lamp", "resistor", "pot", "cap", "inductor", "fuse", "buzzer", "motor", "relay", "ammeter", "voltmeter", "servo"]
+    },
+    {
+      "id": "semiconductor",
+      "name": "分立半导体",
+      "version": "2.0.0",
+      "category": "components",
+      "description": "二极管、肖特基、稳压管、LED、NPN/PNP、NMOS、晶闸管、光耦、真空三极管、比较器、LM7805。",
+      "enabledByDefault": true,
+      "features": ["semiconductor", "analog-switch"],
+      "components": ["diode", "schottky", "zener", "led", "npn", "pnp", "nmos", "scr", "opto", "vtube", "cmp", "reg7805"]
+    },
+    {
+      "id": "sensors",
+      "name": "传感与环境元件",
+      "version": "2.0.0",
+      "category": "components",
+      "description": "光敏电阻、NTC/PTC 热敏电阻、太阳能电池、温控开关、湿敏电阻。",
+      "enabledByDefault": true,
+      "features": ["sensors", "environment-sync"],
+      "components": ["ldr", "ntc", "ptc", "solar", "thermostat", "humid"]
+    },
+    {
+      "id": "digital-logic",
+      "name": "数字逻辑与时序",
+      "version": "2.0.0",
+      "category": "components",
+      "description": "与/或/非/异或/与非/或非/同或/缓冲门、D 触发器、JK 触发器、七段数码管、时钟。",
+      "enabledByDefault": true,
+      "features": ["logic-gates", "flip-flops", "clock"],
+      "components": ["and", "or", "not", "xor", "nand", "nor", "xnor", "buf", "dff", "jkff", "seg7", "clock"]
+    },
+    {
+      "id": "ics",
+      "name": "74HC 集成电路",
+      "version": "2.0.0",
+      "category": "components",
+      "description": "74HC00/02/04/08/10/11/32/86/138/151/161/283/573/595。",
+      "enabledByDefault": true,
+      "features": ["ics"],
+      "components": ["ic7400", "ic7404", "ic7408", "ic7432", "ic7486", "ic7402", "ic7410", "ic7411", "ic74138", "ic74151", "ic74161", "ic74283", "ic74573", "ic74595"]
+    },
+    {
+      "id": "mcu-pwm",
+      "name": "可编程单片机与 PWM",
+      "version": "2.0.0",
+      "category": "components",
+      "description": "D0–D7 单片机、Arduino C++ / MicroPython 解析器、真实毫秒级 PWM 输出。",
+      "enabledByDefault": true,
+      "features": ["mcu", "arduino-cpp", "micropython", "pwm"],
+      "components": ["mcu"]
+    },
+    {
+      "id": "wireless",
+      "name": "无线与通信",
+      "version": "2.0.0",
+      "category": "components",
+      "description": "发射天线、接收天线、Wi-Fi 模块、蓝牙模块及频道/距离配对。",
+      "enabledByDefault": true,
+      "features": ["wireless"],
+      "components": ["txantenna", "rxantenna", "wifimodule", "btmodule"]
+    },
+    {
+      "id": "industrial",
+      "name": "工业与高压系统",
+      "version": "2.0.0",
+      "category": "components",
+      "description": "高压电源、断路器、隔离开关、接触器、三相异步电机、工业风机、水泵、传送带、电焊机、特斯拉线圈、电磁铁、干簧管、永磁体。",
+      "enabledByDefault": true,
+      "features": ["industrial", "hv"],
+      "components": ["hvpower", "hvbreaker", "hvisolator", "contactor", "inductionmotor", "factoryfan", "waterpump", "conveyor", "welder", "tesla", "electromagnet", "reed", "magnet"]
+    },
+    {
+      "id": "maker",
+      "name": "创客与仿真模块",
+      "version": "2.0.0",
+      "category": "components",
+      "description": "PCB 背景板、随机发生器、给定积分器、8×8 LED 点阵屏（R0–R7 行、C0–C7 列）。",
+      "enabledByDefault": true,
+      "features": ["pcb", "random", "integrator", "led-matrix"],
+      "components": ["pcb", "random", "integrator", "ledmatrix"]
+    },
+    {
+      "id": "instruments",
+      "name": "测量仪器",
+      "version": "2.0.0",
+      "category": "tools",
+      "description": "鼠标探针、万用表、双通道示波器（支持毫秒时基）、8 通道逻辑分析仪。",
+      "enabledByDefault": true,
+      "features": ["probe", "multimeter", "oscilloscope", "logic-analyzer"],
+      "components": []
+    },
+    {
+      "id": "presets",
+      "name": "预制电路库（229 例）",
+      "version": "2.0.0",
+      "category": "content",
+      "description": "14 个分组共 229 种预制电路：基础、数字逻辑、集成电路、传感、瞬态、大型综合电路、实用系统、单片机、无线、创客及 PWM 专题。",
+      "enabledByDefault": true,
+      "features": ["presets"],
+      "components": [],
+      "presetGroups": {
+        "基础与负载": 19,
+        "数字逻辑": 20,
+        "时序与显示": 6,
+        "集成电路": 14,
+        "分立半导体": 15,
+        "传感与环境": 13,
+        "动态与瞬态": 8,
+        "非标与磁控": 5,
+        "大型综合电路（50+ 器件）": 100,
+        "大型实用系统（50+ 器件）": 10,
+        "单片机应用": 3,
+        "无线与通信": 3,
+        "创客与仿真": 3,
+        "PWM 专题（10 例）": 10
+      }
+    }
+  ]
+}

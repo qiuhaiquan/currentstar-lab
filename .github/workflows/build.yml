@@ -1,0 +1,86 @@
+name: build-all
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Python tests
+        working-directory: python
+        run: |
+          PYTHONPATH=. python3 -m unittest discover -s tests -v
+          PYTHONPATH=. python3 -m currentlab plugins --json > /dev/null
+          PYTHONPATH=. python3 -m currentlab presets > /dev/null
+
+  cpp-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build & test C++ core
+        run: |
+          cmake -S cpp -B cpp/build/linux -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+          cmake --build cpp/build/linux -j4
+          ./cpp/build/linux/currentlab_tests
+          ./cpp/build/linux/currentlab_cli plugins
+
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MinGW-w64
+        run: sudo apt-get update && sudo apt-get install -y g++-mingw-w64-x86-64 g++-mingw-w64-i686 cmake
+      - name: Cross compile Windows x64/x86
+        run: ./scripts/build_windows.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CurrentStarLab-windows
+          path: |
+            release/CurrentStarLab-win64.exe
+            release/CurrentStarLab-win32.exe
+            release/CurrentStarLab-cli-win64.exe
+            release/CurrentStarLab-cli-win32.exe
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK components
+        run: sdkmanager "platforms;android-36" "build-tools;36.1.0"
+      - name: Build APK
+        run: ./scripts/build_android.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CurrentStarLab-android
+          path: android/CurrentStarLab-android.apk
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Regenerate Web single file
+        run: python3 scripts/inject_web_plugins.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CurrentStarLab-web
+          path: |
+            web/
+            电流星实验室.html
+            plugins/
+            shared/

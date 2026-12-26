@@ -1,0 +1,10 @@
+{
+  "id": "example-manifest-plugin",
+  "name": "示例声明式插件清单",
+  "version": "1.0.0",
+  "category": "extension",
+  "description": "演示插件清单格式；Web/Python/C++ 共用同一套元数据字段。",
+  "enabledByDefault": true,
+  "features": ["example"],
+  "components": []
+}
