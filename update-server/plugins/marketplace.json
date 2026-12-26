@@ -1,0 +1,23 @@
+{
+  "schema": "currentlab.marketplace/1",
+  "name": "电流星实验室插件市场",
+  "description": "可从 GitHub / Gitee / GitLab 仓库直接安装的第三方插件。",
+  "updatedAt": "2026-12-26",
+  "plugins": [
+    {
+      "id": "example-web-plugin",
+      "name": "示例外部插件（Web）",
+      "version": "1.0.0",
+      "description": "演示通过 Git 仓库安装的第三方插件：扩展命令与预制电路。",
+      "author": "CurrentStar Lab",
+      "category": "extension",
+      "repo": "https://github.com/qiuhaiquan/currentstar-lab",
+      "path": "plugins/examples",
+      "branch": "main",
+      "features": ["example"],
+      "homepage": "https://github.com/qiuhaiquan/currentstar-lab",
+      "license": "MIT",
+      "verified": true
+    }
+  ]
+}

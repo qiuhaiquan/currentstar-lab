@@ -35,7 +35,17 @@ window.CurrentLabPlugins.registerExternal({
 });
 ```
 
-也可直接调用 `window.CurrentLabPlugins.enable("passive", false)` 启用/禁用功能组。右上角「🧩 插件」按钮打开插件管理器。示例：[`examples/sample_plugin.js`](examples/sample_plugin.js)。
+也可直接调用 `window.CurrentLabPlugins.enable("passive", false)` 启用/禁用功能组。右上角「🧩 插件」按钮打开插件管理器。示例：[`examples/sample_plugin.js`](examples/sample_plugin.js)，配套仓库清单：[`examples/currentlab-plugin.json`](examples/currentlab-plugin.json)。
+
+### 第三方 Git 仓库插件与插件市场
+
+插件管理器内置「插件市场」与「通过 Git 仓库添加插件」：
+
+- 在仓库根目录提供 `currentlab-plugin.json`（schema `currentlab.plugin/1`，字段包括 `id`、`name`、`version`、`web` 入口等）。
+- 插件可放在子目录，在链接中使用 `/tree/<分支>/<子目录>`，或在市场条目中配置 `path`。
+- 支持 GitHub / Gitee / GitLab 仓库地址，或直接粘贴 `currentlab-plugin.json` 地址。
+- 市场清单由更新服务器提供：`http://qhq-webside.cc:18765/plugins/marketplace.json`，源码位于 `update-server/plugins/marketplace.json`。
+- 第三方插件代码保存在本机 `localStorage`，可在插件面板中重新安装或移除。详细格式见 [`../docs/PLUGIN_API.md`](../docs/PLUGIN_API.md)。
 
 ### Python
 

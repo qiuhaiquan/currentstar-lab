@@ -7,4 +7,4 @@ __all__ = [
     "Plugin", "PluginContext", "PluginManager", "find_project_root",
     "create_manager", "Circuit", "Component", "Wire", "pin_high",
 ]
-__version__ = "2.1.0"
+__version__ = "2.1.1"

@@ -15,7 +15,7 @@
 | **Android** | [`release/CurrentStarLab-android.apk`](release/CurrentStarLab-android.apk) | WebView 宿主 + 原生插件桥接，内置完整 Web 版与插件清单；支持应用内版本切换 |
 | **Python 版** | [`python/`](python/) | 纯 Python 3.10+ / Tkinter 桌面版，插件管理器、原生求解器、共享 229 例预设；带 AI 设置页与版本更新器 |
 
-当前版本：**2.1.0**。Web / Android / Python 均带「⚙ 设置」页，可配置 AI 厂商与 API Key、自动连接更新服务器并在应用内切换版本；Windows C++ GUI 目前保持本地完整仿真与插件管理（暂未提供设置页）。
+当前版本：**2.1.1**。Web / Android / Python 均带「⚙ 设置」页，可配置 AI 厂商与 API Key、自动连接更新服务器并在应用内切换版本；Windows C++ GUI 目前保持本地完整仿真与插件管理（暂未提供设置页）。
 
 ## 快速开始
 
@@ -86,6 +86,8 @@ cmake --build build/win32 -j4
 - 无线通信、工业高压系统、PCB/随机发生器/给定积分器、8×8 LED 点阵行列扫描。
 - 229 个预制电路（14 个分组），含 100 个大型综合电路与 10 个大型实用系统。
 - 设置页：11 种 AI 厂商 / 自定义厂商、API Key 本地保存、连接测试、更新服务器配置与版本一键切换。
+- 插件市场：插件管理器内置服务器插件市场，支持从 GitHub / Gitee / GitLab 仓库安装第三方插件，仓库提供 `currentlab-plugin.json` 清单与 JS 入口即可。
+- 安卓 / 鸿蒙触摸优化：画布与元件均支持触摸拖动、平移和元件库拖拽。
 
 ## 测试
 

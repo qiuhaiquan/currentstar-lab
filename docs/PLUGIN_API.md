@@ -25,6 +25,59 @@
 
 `components` 列出的类型属于该插件；在 Web 与 Python 中禁用插件后，对应元件从元件库隐藏。
 
+## 外部插件仓库格式（currentlab.plugin/1）
+
+第三方插件可放在任意 GitHub / Gitee / GitLab 仓库中，在仓库根目录（或子目录，通过 `path` 指定）提供 `currentlab-plugin.json`：
+
+```json
+{
+  "schema": "currentlab.plugin/1",
+  "id": "example-web-plugin",
+  "name": "示例外部插件（Web）",
+  "version": "1.0.0",
+  "description": "插件说明",
+  "author": "作者",
+  "category": "extension",
+  "license": "MIT",
+  "homepage": "https://github.com/作者/仓库",
+  "web": "sample_plugin.js",
+  "features": ["example"],
+  "components": [],
+  "minAppVersion": "2.1.0"
+}
+```
+
+`web` 是相对于清单文件的入口 JS（也兼容 `entry` / `main`）。入口 JS 需要调用 `window.CurrentLabPlugins.registerExternal` 注册与清单 `id` 相同的插件：
+
+```js
+(function () {
+  window.CurrentLabPlugins.registerExternal({
+    id: "example-web-plugin",
+    name: "示例外部插件（Web）",
+    version: "1.0.0",
+    activate(api) {
+      api.registerCommand("hello", "示例插件命令", () => api.toast("hello"));
+    }
+  });
+})();
+```
+
+Web / Android 的「🧩 插件」面板可直接粘贴仓库地址安装，支持：
+
+- `https://github.com/用户/仓库`、`https://gitee.com/用户/仓库`、`https://gitlab.com/用户/仓库`
+- 带子目录的链接，如 `https://github.com/用户/仓库/tree/main/plugins/my-plugin`
+- 直接填写 `currentlab-plugin.json` / raw 清单地址
+
+安装后的插件代码与元数据会保存在本地 `localStorage`，重启后自动恢复；可在插件面板中移除或重新安装。客户端通过更新服务器的 `/api/plugins/fetch` 代理绕过跨域问题（仅允许常见 Git 托管域名）。第三方插件会在页面上下文中执行，请只安装可信仓库的插件。
+
+## 插件市场
+
+更新服务器提供静态插件市场清单：
+
+- `GET http://qhq-webside.cc:18765/plugins/marketplace.json`
+- 条目字段：`id`、`name`、`version`、`description`、`repo`、`path`（可选）、`branch`（可选）、`manifestUrl`（可选）、`features`、`homepage`、`license`、`verified`
+- 客户端打开插件管理器时自动加载，点击「安装」即可从对应 Git 仓库解析并安装；可用 `scripts/deploy_update_server.sh` 同步更新 `update-server/plugins/marketplace.json`。
+
 ## Web API
 
 ```js

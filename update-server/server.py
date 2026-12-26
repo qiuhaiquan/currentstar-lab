@@ -16,9 +16,20 @@ import json
 import os
 import posixpath
 import time
+import urllib.error
 import urllib.parse
+import urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+PLUGIN_PROXY_HOSTS = {
+    "raw.githubusercontent.com",
+    "github.com",
+    "gitee.com",
+    "gitlab.com",
+    "cdn.jsdelivr.net",
+    "raw.gitmirror.com",
+}
 
 
 class UpdateHandler(SimpleHTTPRequestHandler):
@@ -72,25 +83,69 @@ class UpdateHandler(SimpleHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
         self._handle_get(head=False)
 
+    def _serve_json_file(self, target: Path, head: bool, missing_error: str = "file not found") -> None:
+        if not target.exists():
+            self._json({"error": missing_error}, 404)
+            return
+        body = target.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store, max-age=0")
+        self.end_headers()
+        if not head:
+            self.wfile.write(body)
+
+    def _serve_plugin_proxy(self, parsed: urllib.parse.ParseResult, head: bool) -> None:
+        qs = urllib.parse.parse_qs(parsed.query)
+        url = (qs.get("url") or [""])[0].strip()
+        if not url:
+            self._json({"error": "missing url parameter"}, 400)
+            return
+        u = urllib.parse.urlparse(url)
+        host = (u.hostname or "").lower()
+        if u.scheme not in ("https", "http") or host not in PLUGIN_PROXY_HOSTS:
+            self._json({"error": "host not allowed", "host": host}, 403)
+            return
+        req = urllib.request.Request(url, headers={
+            "User-Agent": "CurrentStarLab-PluginMarket/1.0",
+            "Accept": "application/json, text/plain, */*",
+        })
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                data = resp.read(2 * 1024 * 1024 + 1)
+                if len(data) > 2 * 1024 * 1024:
+                    self._json({"error": "remote file too large"}, 413)
+                    return
+                ctype = resp.headers.get("Content-Type", "application/octet-stream")
+        except urllib.error.HTTPError as exc:
+            self._json({"error": f"remote HTTP {exc.code}", "url": url}, 502)
+            return
+        except Exception as exc:  # noqa: BLE001
+            self._json({"error": f"remote fetch failed: {exc}", "url": url}, 502)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        if not head:
+            self.wfile.write(data)
+
     def _handle_get(self, head: bool) -> None:
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         if path == "/health":
             self._json({"ok": True, "service": "currentstar-update", "time": int(time.time())})
             return
+        if path == "/api/plugins/fetch":
+            self._serve_plugin_proxy(parsed, head)
+            return
+        if path in ("/plugins/marketplace.json", "/plugins/"):
+            self._serve_json_file(self._root / "plugins" / "marketplace.json", head, "marketplace.json not found")
+            return
         if path in ("/manifest.json", "/"):
-            manifest = self._root / "manifest.json"
-            if not manifest.exists():
-                self._json({"error": "manifest.json not found"}, 404)
-                return
-            body = manifest.read_bytes()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store, max-age=0")
-            self.end_headers()
-            if not head:
-                self.wfile.write(body)
+            self._serve_json_file(self._root / "manifest.json", head, "manifest.json not found")
             return
         target = self._safe_path(self.path)
         if target is None or not target.exists() or not target.is_file():

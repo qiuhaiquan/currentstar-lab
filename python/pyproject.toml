@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "currentstar-lab"
-version = "2.1.0"
+version = "2.1.1"
 description = "电流星实验室 Python 插件版：电路、逻辑门、单片机 PWM 与 229 例预制电路"
 readme = "README.md"
 requires-python = ">=3.10"

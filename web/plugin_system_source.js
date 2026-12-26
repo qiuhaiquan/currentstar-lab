@@ -3,6 +3,14 @@
   "use strict";
   const CATALOG = __CATALOG_JSON__;
   const STORAGE_KEY = "currentlab_plugins_v2";
+  const EXT_STORAGE_KEY = "currentlab_external_plugins_v1";
+  const DEFAULT_SERVER = "http://qhq-webside.cc:18765";
+  const EXT_MANIFEST_NAMES = ["currentlab-plugin.json", "plugin.json"];
+  function escapePluginHtml(value) {
+    return String(value == null ? "" : value).replace(/[&<>"']/g, (ch) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[ch]));
+  }
 
   class PluginEventBus {
     constructor() { this.listeners = new Map(); }
@@ -33,6 +41,11 @@
       this.commands = new Map();
       this.bus = new PluginEventBus();
       this.version = catalog.version || "2.0.0";
+      this._savedState = {};
+      this._marketplace = null;
+      this._marketplaceError = "";
+      this._marketLoading = false;
+      this._externalRecords = [];
       this._loadCatalog();
       this._loadState();
       this._activateEnabled();
@@ -61,10 +74,11 @@
         const raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) return;
         const state = JSON.parse(raw);
-        for (const [id, enabled] of Object.entries(state)) {
+        this._savedState = state && typeof state === "object" ? state : {};
+        for (const [id, enabled] of Object.entries(this._savedState)) {
           if (this.plugins.has(id)) this.plugins.get(id).enabled = !!enabled;
         }
-      } catch (_) { /* ignore */ }
+      } catch (_) { this._savedState = {}; }
       for (const p of this.plugins.values()) {
         if (p.enabled) this._indexPlugin(p); else this._unindexPlugin(p);
       }
@@ -74,6 +88,7 @@
       try {
         const state = {};
         for (const [id, p] of this.plugins) state[id] = p.enabled;
+        this._savedState = state;
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       } catch (_) { /* ignore */ }
     }
@@ -387,15 +402,347 @@
     }
     registerExternal(def) {
       if (!def || !def.id) throw new Error("plugin.id is required");
-      const plugin = Object.assign({ version: "1.0.0", category: "extension", description: "", enabled: true, features: [], components: [] }, def);
+      const prev = this.plugins.get(def.id);
+      if (prev) {
+        for (const [cid, cmd] of [...this.commands]) if (cmd.plugin === def.id) this.commands.delete(cid);
+        this._unindexPlugin(prev);
+      }
+      const saved = this._savedState && Object.prototype.hasOwnProperty.call(this._savedState, def.id) ? !!this._savedState[def.id] : undefined;
+      const plugin = Object.assign({ version: "1.0.0", category: "extension", description: "", enabled: saved !== undefined ? saved : true, features: [], components: [] }, def);
+      if (saved !== undefined && def.enabled === undefined) plugin.enabled = saved;
       this.plugins.set(plugin.id, plugin);
-      this._indexPlugin(plugin);
-      this._activate(plugin);
+      if (plugin.enabled) { this._indexPlugin(plugin); this._activate(plugin); }
+      else { this._unindexPlugin(plugin); }
       this._saveState();
       this._applyState();
       this._renderPanel();
       this.bus.emit("plugin:registered", { id: plugin.id });
       return plugin.api;
+    }
+
+    _serverBase() {
+      try {
+        const u = window.CurrentLabSettings && window.CurrentLabSettings.getUpdate && window.CurrentLabSettings.getUpdate();
+        return String((u && u.serverUrl) || DEFAULT_SERVER).replace(/\/+$/, "");
+      } catch (_) { return DEFAULT_SERVER; }
+    }
+
+    async _fetchText(url) {
+      let directErr = null;
+      try {
+        const res = await fetch(url, { cache: "no-store" });
+        if (res.ok) return await res.text();
+        directErr = new Error("HTTP " + res.status);
+      } catch (err) { directErr = err; }
+      const proxyUrl = this._serverBase() + "/api/plugins/fetch?url=" + encodeURIComponent(url);
+      try {
+        const res = await fetch(proxyUrl, { cache: "no-store" });
+        if (res.ok) return await res.text();
+        let detail = "HTTP " + res.status;
+        try { const j = await res.json(); if (j && j.error) detail += " " + j.error; } catch (_) {}
+        throw new Error(detail);
+      } catch (err2) {
+        throw new Error("无法获取 " + url + "（直连：" + (directErr && directErr.message || directErr) + "；代理：" + (err2 && err2.message || err2) + "）");
+      }
+    }
+
+    _readExternalRecords() {
+      try {
+        const raw = localStorage.getItem(EXT_STORAGE_KEY);
+        if (!raw) return [];
+        const arr = JSON.parse(raw);
+        return Array.isArray(arr) ? arr.filter((x) => x && x.id && x.manifest && x.code) : [];
+      } catch (_) { return []; }
+    }
+
+    _saveExternalRecords() {
+      try {
+        localStorage.setItem(EXT_STORAGE_KEY, JSON.stringify(this._externalRecords || []));
+      } catch (err) {
+        console.warn("[plugin] save external records failed", err);
+        this._toast("本地存储空间不足，第三方插件重启后可能需要重新安装");
+      }
+    }
+
+    _resolveEntryUrl(manifest, manifestUrl) {
+      let entry = manifest.web || manifest.entry || manifest.main || "plugin.js";
+      if (entry && typeof entry === "object") entry = entry.web || entry.js || entry.main || "plugin.js";
+      if (/^https?:\/\//i.test(entry)) return entry;
+      return new URL(String(entry), manifestUrl).href;
+    }
+
+    _parseRepoSpec(input, options) {
+      const opts = options || {};
+      const raw = String(input || "").trim();
+      if (!raw) throw new Error("请输入 Git 仓库地址或 currentlab-plugin.json 地址");
+      if (opts.manifestUrl) return { candidates: [opts.manifestUrl], repoUrl: opts.repo || raw };
+      if (/\.json(?:[?#].*)?$/i.test(raw)) {
+        const ghBlob = raw.match(/^https?:\/\/(?:www\.)?github\.com\/([^/]+)\/([^/]+)\/blob\/([^/]+)\/(.+?\.json)(?:[?#].*)?$/i);
+        if (ghBlob) return { candidates: [`https://raw.githubusercontent.com/${ghBlob[1]}/${ghBlob[2]}/${ghBlob[3]}/${ghBlob[4]}`], repoUrl: raw };
+        const geBlob = raw.match(/^https?:\/\/(?:www\.)?gitee\.com\/([^/]+)\/([^/]+)\/blob\/([^/]+)\/(.+?\.json)(?:[?#].*)?$/i);
+        if (geBlob) return { candidates: [`https://gitee.com/${geBlob[1]}/${geBlob[2]}/raw/${geBlob[3]}/${geBlob[4]}`], repoUrl: raw };
+        if (/^https?:\/\/(?:www\.)?gitlab\.com\/.+\/-\/blob\//i.test(raw)) {
+          const idx = raw.indexOf("/-/blob/");
+          const prefix = raw.slice(0, idx);
+          const parts = raw.slice(idx + "/-/blob/".length).replace(/[?#].*$/, "").split("/");
+          const br = parts.shift();
+          return { candidates: [`${prefix}/-/raw/${br}/${parts.join("/")}`], repoUrl: raw };
+        }
+        return { candidates: [raw], repoUrl: raw };
+      }
+      const clean = raw.replace(/[?#].*$/, "").replace(/\/+$/, "");
+      const gh = clean.match(/^https?:\/\/(?:www\.)?github\.com\/([^/]+)\/([^/]+?)(?:\.git)?(?:\/(?:tree|blob)\/([^/]+)(?:\/(.*))?)?$/i);
+      if (gh) {
+        const owner = gh[1], repo = gh[2], branch = opts.branch || gh[3] || "";
+        let sub = opts.path != null ? String(opts.path) : (gh[4] || "");
+        sub = sub.replace(/^\/+|\/+$/g, "");
+        if (/\/blob\//i.test(clean) && /\.json$/i.test(sub)) {
+          return { candidates: [`https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${sub}`], repoUrl: clean };
+        }
+        const branches = branch ? [branch] : ["main", "master"];
+        const candidates = [];
+        for (const br of branches) {
+          for (const name of EXT_MANIFEST_NAMES) {
+            const p = [sub, name].filter(Boolean).join("/");
+            candidates.push(`https://raw.githubusercontent.com/${owner}/${repo}/${br}/${p}`);
+            candidates.push(`https://cdn.jsdelivr.net/gh/${owner}/${repo}@${br}/${p}`);
+          }
+        }
+        return { candidates, repoUrl: clean };
+      }
+      const ge = clean.match(/^https?:\/\/(?:www\.)?gitee\.com\/([^/]+)\/([^/]+?)(?:\.git)?(?:\/(?:tree|blob)\/([^/]+)(?:\/(.*))?)?$/i);
+      if (ge) {
+        const owner = ge[1], repo = ge[2], branch = opts.branch || ge[3] || "";
+        let sub = opts.path != null ? String(opts.path) : (ge[4] || "");
+        sub = sub.replace(/^\/+|\/+$/g, "");
+        if (/\/blob\//i.test(clean) && /\.json$/i.test(sub)) {
+          return { candidates: [`https://gitee.com/${owner}/${repo}/raw/${branch}/${sub}`], repoUrl: clean };
+        }
+        const branches = branch ? [branch] : ["master", "main"];
+        const candidates = [];
+        for (const br of branches) for (const name of EXT_MANIFEST_NAMES) {
+          const p = [sub, name].filter(Boolean).join("/");
+          candidates.push(`https://gitee.com/${owner}/${repo}/raw/${br}/${p}`);
+        }
+        return { candidates, repoUrl: clean };
+      }
+      const gl = clean.match(/^https?:\/\/(?:www\.)?gitlab\.com\/(.+?)\/([^/]+?)(?:\.git)?(?:\/-\/(?:tree|blob)\/([^/]+)(?:\/(.*))?)?$/i);
+      if (gl) {
+        const group = gl[1], repo = gl[2], branch = opts.branch || gl[3] || "";
+        let sub = opts.path != null ? String(opts.path) : (gl[4] || "");
+        sub = sub.replace(/^\/+|\/+$/g, "");
+        if (/\/-\/blob\//i.test(clean) && /\.json$/i.test(sub)) {
+          return { candidates: [`https://gitlab.com/${group}/${repo}/-/raw/${branch}/${sub}`], repoUrl: clean };
+        }
+        const branches = branch ? [branch] : ["main", "master"];
+        const candidates = [];
+        for (const br of branches) for (const name of EXT_MANIFEST_NAMES) {
+          const p = [sub, name].filter(Boolean).join("/");
+          candidates.push(`https://gitlab.com/${group}/${repo}/-/raw/${br}/${p}`);
+        }
+        return { candidates, repoUrl: clean };
+      }
+      throw new Error("仅支持 GitHub / Gitee / GitLab 仓库链接，或直接填写 currentlab-plugin.json 地址");
+    }
+
+    async resolvePluginFromRepo(input, options) {
+      const spec = this._parseRepoSpec(input, options);
+      let lastErr = null;
+      for (const candidate of spec.candidates) {
+        try {
+          const text = await this._fetchText(candidate);
+          let manifest;
+          try { manifest = JSON.parse(text); } catch (_) { throw new Error("清单不是有效 JSON"); }
+          if (!manifest || typeof manifest !== "object" || !manifest.id || !manifest.name) throw new Error("清单缺少 id 或 name");
+          if (manifest.schema && !/^currentlab\.(?:plugin|plugins)\//.test(manifest.schema)) throw new Error("清单 schema 不受支持：" + manifest.schema);
+          const entryUrl = this._resolveEntryUrl(manifest, candidate);
+          return { manifest, manifestUrl: candidate, entryUrl, repoUrl: spec.repoUrl || String(input || "").trim() };
+        } catch (err) { lastErr = err; }
+      }
+      throw new Error("未找到可用的 currentlab-plugin.json" + (lastErr ? "：" + (lastErr.message || lastErr) : ""));
+    }
+
+    _runExternalCode(code, manifest) {
+      const prevDef = window.CurrentLabPluginDefinition;
+      window.CurrentLabPluginDefinition = null;
+      try {
+        new Function(code)();
+        if (!this.plugins.has(manifest.id)) {
+          const def = window.CurrentLabPluginDefinition;
+          if (def && typeof def === "object" && def.id === manifest.id) this.registerExternal(def);
+          else throw new Error(`插件脚本没有注册 id="${manifest.id}" 的插件`);
+        }
+      } finally {
+        window.CurrentLabPluginDefinition = prevDef;
+      }
+    }
+
+    _decorateExternal(record) {
+      const m = record.manifest, p = this.plugins.get(m.id);
+      if (!p) return;
+      this._unindexPlugin(p);
+      p.external = true;
+      p.name = m.name || p.name;
+      p.version = m.version || p.version;
+      p.category = m.category || p.category || "extension";
+      p.description = m.description || p.description || "";
+      p.author = m.author || "";
+      p.license = m.license || "";
+      p.homepage = m.homepage || record.repoUrl || "";
+      p.features = Array.isArray(m.features) ? m.features.slice() : (p.features || []);
+      p.components = Array.isArray(m.components) ? Array.from(new Set(m.components)) : (p.components || []);
+      p.repoUrl = record.repoUrl || "";
+      p.manifestUrl = record.manifestUrl || "";
+      p.entryUrl = record.entryUrl || "";
+      if (p.enabled) this._indexPlugin(p);
+    }
+
+    loadExternalPlugins() {
+      const records = this._readExternalRecords();
+      this._externalRecords = records;
+      for (const rec of records) {
+        try {
+          if (this.plugins.has(rec.id) && !this.plugins.get(rec.id).external) continue;
+          this._runExternalCode(rec.code, rec.manifest);
+          this._decorateExternal(rec);
+        } catch (err) {
+          console.warn("[plugin] load external failed:", rec.id, err);
+        }
+      }
+      if (records.length) this._renderPanel();
+    }
+
+    async installFromRepo(input, options) {
+      const resolved = await this.resolvePluginFromRepo(input, options);
+      const manifest = resolved.manifest;
+      const existing = this.plugins.get(manifest.id);
+      if (existing && !existing.external) throw new Error(`插件 ID「${manifest.id}」与内置插件冲突`);
+      const code = await this._fetchText(resolved.entryUrl);
+      if (!code) throw new Error("插件入口文件为空");
+      if (code.length > 2 * 1024 * 1024) throw new Error("插件入口文件超过 2MB");
+      const record = {
+        id: manifest.id, manifest, manifestUrl: resolved.manifestUrl, entryUrl: resolved.entryUrl,
+        repoUrl: resolved.repoUrl, code, installedAt: new Date().toISOString()
+      };
+      this._runExternalCode(code, manifest);
+      this._decorateExternal(record);
+      const recs = this._readExternalRecords().filter((r) => r.id !== record.id);
+      recs.push(record);
+      this._externalRecords = recs;
+      this._saveExternalRecords();
+      const p = this.plugins.get(manifest.id);
+      if (p && !p.enabled) this.enable(manifest.id, true);
+      this._saveState();
+      this._applyState();
+      this._renderPanel();
+      this.bus.emit("plugin:external-installed", { id: manifest.id, name: manifest.name, version: manifest.version });
+      return { id: manifest.id, name: manifest.name, version: manifest.version, external: true };
+    }
+
+    uninstallExternal(id) {
+      const p = this.plugins.get(id);
+      if (!p || !p.external) return false;
+      for (const [cid, cmd] of [...this.commands]) if (cmd.plugin === id) this.commands.delete(cid);
+      this._unindexPlugin(p);
+      this.plugins.delete(id);
+      this._externalRecords = this._readExternalRecords().filter((r) => r.id !== id);
+      this._saveExternalRecords();
+      this._saveState();
+      this._applyState();
+      this._renderPanel();
+      this.bus.emit("plugin:external-removed", { id });
+      return true;
+    }
+
+    listExternal() {
+      return (this._externalRecords || []).map((r) => ({
+        id: r.id, repoUrl: r.repoUrl, manifestUrl: r.manifestUrl,
+        name: r.manifest && r.manifest.name, version: r.manifest && r.manifest.version,
+        installedAt: r.installedAt
+      }));
+    }
+
+    async loadMarketplace(force) {
+      if (this._marketLoading) return;
+      if (!force && this._marketplace) { this._renderMarketplaceList(); return; }
+      this._marketLoading = true;
+      this._marketplaceError = "";
+      this._renderMarketplaceList();
+      try {
+        const text = await this._fetchText(this._serverBase() + "/plugins/marketplace.json?ts=" + Date.now());
+        const data = JSON.parse(text);
+        if (!data || !Array.isArray(data.plugins)) throw new Error("插件市场格式无效");
+        this._marketplace = data;
+      } catch (err) {
+        this._marketplace = null;
+        this._marketplaceError = err && err.message ? err.message : String(err);
+      }
+      this._marketLoading = false;
+      this._renderMarketplaceList();
+    }
+
+    _renderMarketplaceList() {
+      const box = document.getElementById("plMarketList");
+      if (!box) return;
+      if (this._marketLoading) { box.innerHTML = `<div class="pl-hint">正在加载插件市场…</div>`; return; }
+      if (this._marketplaceError) { box.innerHTML = `<div class="pl-hint pl-error">插件市场加载失败：${escapePluginHtml(this._marketplaceError)}</div>`; return; }
+      if (!this._marketplace) { box.innerHTML = `<div class="pl-hint">打开插件管理器后自动加载插件市场。</div>`; return; }
+      const items = this._marketplace.plugins || [];
+      if (!items.length) { box.innerHTML = `<div class="pl-hint">市场暂无插件。</div>`; return; }
+      box.innerHTML = items.map((item) => {
+        const id = item.id || "";
+        const existing = this.plugins.get(id);
+        const installed = !!existing;
+        const external = !!(existing && existing.external);
+        const label = installed ? (external ? "重新安装" : "内置插件") : "安装";
+        const disabled = installed && !external ? " disabled" : "";
+        return `<div class="pl-market-item">
+          <div><div class="pl-name">${escapePluginHtml(item.name || id)} <span class="pl-id">${escapePluginHtml(id)} · v${escapePluginHtml(item.version || "")}</span></div>
+          <div class="pl-desc">${escapePluginHtml(item.description || "")}<br><span class="pl-repo">${escapePluginHtml(item.repo || item.manifestUrl || "")}</span></div></div>
+          <div><button type="button" class="pl-btn" data-market-install="${escapePluginHtml(id)}"${disabled}>${label}</button></div>
+        </div>`;
+      }).join("");
+      for (const btn of box.querySelectorAll("[data-market-install]")) {
+        btn.onclick = () => this._uiInstallMarketItem(btn.dataset.marketInstall, btn);
+      }
+    }
+
+    async _uiInstallMarketItem(id, btn) {
+      const item = ((this._marketplace && this._marketplace.plugins) || []).find((x) => x.id === id);
+      if (!item) return;
+      if (btn) { btn.disabled = true; btn.textContent = "安装中…"; }
+      try {
+        await this.installFromRepo(item.repo || item.manifestUrl, {
+          manifestUrl: item.manifestUrl, repo: item.repo, path: item.path, branch: item.branch
+        });
+        this._toast("已安装插件：" + (item.name || id));
+      } catch (err) {
+        this._toast("安装失败：" + (err.message || err));
+      }
+      this._renderMarketplaceList();
+    }
+
+    async _uiInstallFromGit() {
+      const input = document.getElementById("plGitUrl");
+      const btn = document.getElementById("plGitAdd");
+      const raw = input ? input.value.trim() : "";
+      const setStatus = (msg, isError) => {
+        const el = document.getElementById("plGitStatus");
+        if (el) { el.textContent = msg; el.className = "pl-hint" + (isError ? " pl-error" : ""); }
+      };
+      if (!raw) { setStatus("请输入 Git 仓库地址", true); return; }
+      if (btn) { btn.disabled = true; btn.textContent = "安装中…"; }
+      setStatus("正在解析仓库并安装…", false);
+      try {
+        const info = await this.installFromRepo(raw);
+        if (input) input.value = "";
+        this._toast("已安装插件：" + info.name);
+        this._renderPanel();
+        setStatus(`已安装 ${info.name} v${info.version}`, false);
+      } catch (err) {
+        setStatus("安装失败：" + (err.message || err), true);
+        if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = "添加"; }
+      }
     }
     list() {
       return [...this.plugins.values()].map(p => ({
@@ -449,7 +796,7 @@
       #pluginFab:hover{background:#1e3a5f}
       #pluginPanel{position:fixed;inset:0;background:rgba(2,6,14,.72);z-index:9500;display:none;align-items:center;justify-content:center;padding:20px}
       #pluginPanel.open{display:flex}
-      .pl-box{width:min(860px,96vw);max-height:88vh;overflow:auto;background:#0d1728;border:1px solid #2b4768;border-radius:14px;color:#e2e8f0;font:13px system-ui,sans-serif;box-shadow:0 24px 70px rgba(0,0,0,.65)}
+      .pl-box{width:min(920px,96vw);max-height:88vh;overflow:auto;background:#0d1728;border:1px solid #2b4768;border-radius:14px;color:#e2e8f0;font:13px system-ui,sans-serif;box-shadow:0 24px 70px rgba(0,0,0,.65)}
       .pl-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid #223a58;position:sticky;top:0;background:#0d1728;z-index:2}
       .pl-head h3{margin:0;font-size:15px;color:#7dd3fc}
       .pl-close{background:#1e3a5f;color:#e2e8f0;border:0;border-radius:7px;padding:6px 12px;cursor:pointer}
@@ -463,6 +810,23 @@
       .pl-cmds{padding:10px 18px 16px;border-top:1px solid #223a58;display:flex;flex-wrap:wrap;gap:8px}
       .pl-cmd{background:#16233c;color:#e2e8f0;border:1px solid #345273;border-radius:7px;padding:7px 12px;cursor:pointer}
       .pl-cmd:hover{background:#1e3a5f}
+      .pl-badge{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;font-size:10px;background:#1e3a5f;color:#7dd3fc;border:1px solid #345273;vertical-align:middle}
+      .pl-remove{background:#3a1a22;color:#fecdd3;border:1px solid #7f1d1d;border-radius:6px;padding:4px 8px;font-size:11px;cursor:pointer;margin-top:4px}
+      .pl-market{border-top:1px solid #223a58;padding:12px 18px 18px}
+      .pl-market-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+      .pl-market-head strong{color:#7dd3fc;font-size:13px}
+      .pl-btn{background:#16233c;color:#e2e8f0;border:1px solid #38bdf8;border-radius:7px;padding:6px 10px;font-size:12px;cursor:pointer}
+      .pl-btn:hover{background:#1e3a5f}
+      .pl-btn:disabled{opacity:.55;cursor:default}
+      .pl-market-item{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid #182b43}
+      .pl-market-item:first-child{border-top:0}
+      .pl-repo{color:#64748b;font-size:11px;word-break:break-all}
+      .pl-git{margin-top:14px;padding-top:12px;border-top:1px solid #223a58}
+      .pl-git-row{display:flex;gap:8px;align-items:center}
+      .pl-git-row input{flex:1;min-width:0;background:#07111f;border:1px solid #2f4a6b;border-radius:7px;color:#dbeafe;padding:8px 10px;font:12px system-ui,sans-serif;outline:none}
+      .pl-git-row input:focus{border-color:#38bdf8}
+      .pl-hint{color:#8aa2c2;font-size:11.5px;margin-top:6px;line-height:1.5}
+      .pl-error{color:#fca5a5}
       `;
       document.head.appendChild(style);
     }
@@ -488,6 +852,7 @@
       if (!this._panel) this._buildLauncher();
       this._renderPanel();
       this._panel.classList.add("open");
+      this.loadMarketplace(false);
     }
     _closePanel() { if (this._panel) this._panel.classList.remove("open"); }
     _renderPanel() {
@@ -495,15 +860,30 @@
       if (!body) return;
       const s = this.summary();
       body.innerHTML = `<div class="pl-summary">插件 ${s.enabled}/${s.plugins} 已启用 · 可用元件 ${s.components} · 扩展命令 ${s.commands}</div>` +
-        [...this.plugins.values()].map(p => `<div class="pl-item">
-          <input type="checkbox" data-plugin-toggle="${p.id}" ${p.enabled ? "checked" : ""}>
-          <div><div class="pl-name">${p.name}<span class="pl-id">${p.id} · v${p.version}</span></div>
-          <div class="pl-desc">${p.description || ""}</div></div>
-          <div class="pl-meta">${(p.components || []).length} 元件<br>${(p.features || []).join(" · ")}</div>
+        [...this.plugins.values()].map((p) => `<div class="pl-item">
+          <input type="checkbox" data-plugin-toggle="${escapePluginHtml(p.id)}" ${p.enabled ? "checked" : ""}>
+          <div><div class="pl-name">${escapePluginHtml(p.name)}<span class="pl-id">${escapePluginHtml(p.id)} · v${escapePluginHtml(p.version)}</span>${p.external ? '<span class="pl-badge">第三方</span>' : ''}</div>
+          <div class="pl-desc">${escapePluginHtml(p.description || "")}</div></div>
+          <div class="pl-meta">${(p.components || []).length} 元件<br>${escapePluginHtml((p.features || []).join(" · "))}${p.external ? `<br><button class="pl-remove" type="button" data-plugin-remove="${escapePluginHtml(p.id)}">移除</button>` : ''}</div>
         </div>`).join("") +
-        (this.commands.size ? `<div class="pl-cmds">${[...this.commands.values()].map(c => `<button class="pl-cmd" type="button" data-plugin-cmd="${c.id}">${c.title}</button>`).join("")}</div>` : "");
+        (this.commands.size ? `<div class="pl-cmds">${[...this.commands.values()].map(c => `<button class="pl-cmd" type="button" data-plugin-cmd="${escapePluginHtml(c.id)}">${escapePluginHtml(c.title)}</button>`).join("")}</div>` : "") +
+        `<div class="pl-market">
+          <div class="pl-market-head"><strong>插件市场</strong><button class="pl-btn" id="plMarketRefresh" type="button">刷新市场</button></div>
+          <div id="plMarketList"></div>
+          <div class="pl-git">
+            <div class="pl-market-head"><strong>通过 Git 仓库添加插件</strong></div>
+            <div class="pl-git-row"><input id="plGitUrl" type="text" placeholder="https://github.com/用户/仓库 或 currentlab-plugin.json 地址"><button class="pl-btn" id="plGitAdd" type="button">添加</button></div>
+            <div id="plGitStatus" class="pl-hint">支持 GitHub / Gitee / GitLab 仓库或直接填写清单地址；仓库根目录需有 currentlab-plugin.json，入口 JS 需调用 CurrentLabPlugins.registerExternal({id, activate})。</div>
+          </div>
+        </div>`;
       for (const cb of body.querySelectorAll("[data-plugin-toggle]")) {
         cb.onchange = () => this.enable(cb.dataset.pluginToggle, cb.checked);
+      }
+      for (const btn of body.querySelectorAll("[data-plugin-remove]")) {
+        btn.onclick = () => {
+          if (!window.confirm("确定移除第三方插件「" + btn.dataset.pluginRemove + "」吗？")) return;
+          this.uninstallExternal(btn.dataset.pluginRemove);
+        };
       }
       for (const btn of body.querySelectorAll("[data-plugin-cmd]")) {
         btn.onclick = () => {
@@ -515,14 +895,25 @@
           } catch (err) { this._toast("命令错误: " + (err.message || err)); }
         };
       }
+      const refresh = document.getElementById("plMarketRefresh");
+      if (refresh) refresh.onclick = () => this.loadMarketplace(true);
+      const addBtn = document.getElementById("plGitAdd");
+      if (addBtn) addBtn.onclick = () => this._uiInstallFromGit();
+      const input = document.getElementById("plGitUrl");
+      if (input) input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") this._uiInstallFromGit(); });
+      this._renderMarketplaceList();
     }
   }
 
   const manager = new WebPluginManager(CATALOG);
   window.CurrentLabPlugins = manager;
+  manager.loadExternalPlugins();
   window.CurrentLabPluginSystem = {
     version: manager.version,
     registerExternal: (def) => manager.registerExternal(def),
+    installFromRepo: (input, options) => manager.installFromRepo(input, options),
+    uninstallExternal: (id) => manager.uninstallExternal(id),
+    listExternal: () => manager.listExternal(),
     list: () => manager.list(),
     summary: () => manager.summary()
   };

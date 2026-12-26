@@ -1,0 +1,15 @@
+{
+  "schema": "currentlab.plugin/1",
+  "id": "example-web-plugin",
+  "name": "示例外部插件（Web）",
+  "version": "1.0.0",
+  "description": "演示通过 Git 仓库安装的第三方插件：扩展命令与预制电路。",
+  "author": "CurrentStar Lab",
+  "category": "extension",
+  "license": "MIT",
+  "homepage": "https://github.com/qiuhaiquan/currentstar-lab",
+  "web": "sample_plugin.js",
+  "features": ["example"],
+  "components": [],
+  "minAppVersion": "2.1.0"
+}

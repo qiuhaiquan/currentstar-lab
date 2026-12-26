@@ -18,6 +18,8 @@
 - `WebPluginManager` 提供：启用/禁用插件、持久化（localStorage）、元件库过滤、预制电路下拉禁用、插件管理器面板、外部插件 API（`registerExternal` / `registerCommand` / `registerPreset` / 事件总线）。
 - 元件按钮带 `data-comp-type`，`applyPaletteFilter()` 会按插件状态隐藏已禁用元件。
 - `web/settings_source.js` 注入「⚙ 设置」面板：11 种内置 AI 厂商 + 自定义厂商，支持 OpenAI `/chat/completions`、Anthropic `/messages`、Gemini `generateContent` 三种协议；API Key 保存于 `localStorage`。`window.CurrentLabSettings` 暴露 `get/save/getAI/getUpdate/callAI/checkUpdate/applyVersion/restoreBuiltin` 等接口。更新器默认连接 `http://qhq-webside.cc:18765`，可一键下载并重新加载任意已发布的单文件 Web 版本；Android 上改走原生桥接写入应用私有目录。
+- Web 插件管理器增加插件市场与 Git 仓库安装：从更新服务器加载 `/plugins/marketplace.json`，解析 GitHub / Gitee / GitLab 仓库中的 `currentlab-plugin.json` 与 JS 入口；跨域失败时经服务器 `/api/plugins/fetch` 代理；已安装第三方插件保存在 `localStorage` 并在启动时自动恢复。
+- 画布使用 Pointer Events，`#mainCanvas` 设置 `touch-action:none` 并在触摸拖动时阻止默认滚动，保证 Android / HarmonyOS WebView 中可拖动元件与平移画布。
 
 ## 3. Python 版
 

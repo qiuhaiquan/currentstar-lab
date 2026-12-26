@@ -6,8 +6,17 @@ REMOTE="${REMOTE:-qhq@qhq-webside.cc}"
 DIR="${REMOTE_DIR:-/home/qhq/currentstar-updates}"
 PORT="${UPDATE_PORT:-18765}"
 
-ssh -o BatchMode=yes "$REMOTE" "mkdir -p '$DIR/files' && (ss -ltn | grep -q ':${PORT} ' && echo 'WARN: port ${PORT} already in use' || true)"
-scp -q "$ROOT/update-server/server.py" "$REMOTE:$DIR/server.py"
+ssh -o BatchMode=yes "$REMOTE" "mkdir -p '$DIR/files' '$DIR/plugins' && (ss -ltn | grep -q ':${PORT} ' && echo 'WARN: port ${PORT} already in use' || true)"
+cp "$ROOT/update-server/server.py" /tmp/currentstar_server.py
+cp "$ROOT/update-server/plugins/marketplace.json" /tmp/currentstar_marketplace.json
+for attempt in 1 2 3 4 5; do
+  if scp -q -o BatchMode=yes -o ConnectTimeout=15 /tmp/currentstar_server.py "$REMOTE:$DIR/server.py" && \
+     scp -q -o BatchMode=yes -o ConnectTimeout=15 /tmp/currentstar_marketplace.json "$REMOTE:$DIR/plugins/marketplace.json"; then
+    break
+  fi
+  if [ "$attempt" = 5 ]; then echo 'scp failed after retries' >&2; exit 1; fi
+  sleep 2
+done
 ssh -o BatchMode=yes "$REMOTE" "python3 -m py_compile '$DIR/server.py'"
 
 # Create/update systemd unit (sudo is passwordless on this host).
