@@ -1,8 +1,34 @@
 {
   "schema": "currentstar.update/1",
   "product": "currentstar-lab",
-  "latest": "2.1.1",
+  "latest": "2.2.0",
   "versions": [
+    {
+      "version": "2.2.0",
+      "channel": "stable",
+      "releasedAt": "2026-12-26",
+      "notes": "新增完整 PCB 板图、DRC、Gerber/SVG/BOM 导出；新增 3D 仿真预览；新增电路原理图与 SVG/PNG 导出；修复移动元件时自动布线抽搐问题。",
+      "platforms": {
+        "web": {
+          "file": "index.html",
+          "url": "/files/2.2.0/web/index.html",
+          "size": 781423,
+          "sha256": "ed755df662b6e65c9975df3ef3629243e1b7d688c0d714b93b10e8b4e6f54f24"
+        },
+        "android": {
+          "file": "CurrentStarLab-android.apk",
+          "url": "/files/2.2.0/android/CurrentStarLab-android.apk",
+          "size": 262849,
+          "sha256": "73dce9b9f87b84f492b03af028bd055c42c03a78e2d3c486ed83dd8ac9f4fd89"
+        },
+        "python": {
+          "file": "currentstar_lab-2.2.0-py3-none-any.whl",
+          "url": "/files/2.2.0/python/currentstar_lab-2.2.0-py3-none-any.whl",
+          "size": 114451,
+          "sha256": "63b6f2007e9a0339472c852f79f19acc1b2a4562837967831b3baf368b175ac8"
+        }
+      }
+    },
     {
       "version": "2.1.1",
       "channel": "stable",
@@ -106,5 +132,5 @@
       }
     }
   ],
-  "updatedAt": "2026-12-26T17:00:16+0800"
+  "updatedAt": "2026-12-26T17:13:10+0800"
 }

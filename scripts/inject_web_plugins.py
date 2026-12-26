@@ -12,11 +12,14 @@ WEB_HTML = ROOT / "web" / "index.html"
 CATALOG = ROOT / "plugins" / "catalog.json"
 SOURCE = ROOT / "web" / "plugin_system_source.js"
 SETTINGS_SOURCE = ROOT / "web" / "settings_source.js"
+PCB3D_SOURCE = ROOT / "web" / "pcb3d_source.js"
 MARK_BEGIN = "<!-- CURRENTLAB_PLUGIN_SYSTEM_BEGIN -->"
 MARK_END = "<!-- CURRENTLAB_PLUGIN_SYSTEM_END -->"
 SETTINGS_BEGIN = "<!-- CURRENTLAB_SETTINGS_BEGIN -->"
 SETTINGS_END = "<!-- CURRENTLAB_SETTINGS_END -->"
-APP_VERSION = "2.1.1"
+PCB3D_BEGIN = "<!-- CURRENTLAB_PCB3D_BEGIN -->"
+PCB3D_END = "<!-- CURRENTLAB_PCB3D_END -->"
+APP_VERSION = "2.2.0"
 DEFAULT_UPDATE_SERVER = "http://qhq-webside.cc:18765"
 
 
@@ -29,13 +32,16 @@ def build_injection() -> str:
     settings = SETTINGS_SOURCE.read_text(encoding="utf-8")
     settings = settings.replace("__APP_VERSION__", json.dumps(APP_VERSION))
     settings = settings.replace("__DEFAULT_UPDATE_SERVER__", json.dumps(DEFAULT_UPDATE_SERVER))
+    pcb3d = PCB3D_SOURCE.read_text(encoding="utf-8") if PCB3D_SOURCE.exists() else ""
+    pcb_block = (f"{PCB3D_BEGIN}\n<script id=\"currentlab-pcb3d\">\n{pcb3d}\n</script>\n{PCB3D_END}\n") if pcb3d else ""
     return (f"{SETTINGS_BEGIN}\n<script id=\"currentlab-settings\">\n{settings}\n</script>\n{SETTINGS_END}\n" +
-            f"{MARK_BEGIN}\n<script id=\"currentlab-plugin-system\">\n{src}\n</script>\n{MARK_END}\n")
+            f"{MARK_BEGIN}\n<script id=\"currentlab-plugin-system\">\n{src}\n</script>\n{MARK_END}\n" + pcb_block)
 
 
 def strip_blocks(html: str) -> str:
     html = re.sub(re.escape(SETTINGS_BEGIN) + r".*?" + re.escape(SETTINGS_END) + r"\n?", "", html, flags=re.S)
     html = re.sub(re.escape(MARK_BEGIN) + r".*?" + re.escape(MARK_END) + r"\n?", "", html, flags=re.S)
+    html = re.sub(re.escape(PCB3D_BEGIN) + r".*?" + re.escape(PCB3D_END) + r"\n?", "", html, flags=re.S)
     return html
 
 

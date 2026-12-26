@@ -1,6 +1,6 @@
 {
   "schema": "currentlab.plugins/1",
-  "version": "2.1.1",
+  "version": "2.2.0",
   "product": "电流星实验室 / CurrentStar Lab",
   "description": "跨 Web / Python / C++ 的统一插件目录。每个功能模块都是一个可独立启用、禁用和扩展的插件。",
   "plugins": [

@@ -20,6 +20,8 @@
 - `web/settings_source.js` 注入「⚙ 设置」面板：11 种内置 AI 厂商 + 自定义厂商，支持 OpenAI `/chat/completions`、Anthropic `/messages`、Gemini `generateContent` 三种协议；API Key 保存于 `localStorage`。`window.CurrentLabSettings` 暴露 `get/save/getAI/getUpdate/callAI/checkUpdate/applyVersion/restoreBuiltin` 等接口。更新器默认连接 `http://qhq-webside.cc:18765`，可一键下载并重新加载任意已发布的单文件 Web 版本；Android 上改走原生桥接写入应用私有目录。
 - Web 插件管理器增加插件市场与 Git 仓库安装：从更新服务器加载 `/plugins/marketplace.json`，解析 GitHub / Gitee / GitLab 仓库中的 `currentlab-plugin.json` 与 JS 入口；跨域失败时经服务器 `/api/plugins/fetch` 代理；已安装第三方插件保存在 `localStorage` 并在启动时自动恢复。
 - 画布使用 Pointer Events，`#mainCanvas` 设置 `touch-action:none` 并在触摸拖动时阻止默认滚动，保证 Android / HarmonyOS WebView 中可拖动元件与平移画布。
+- `web/pcb3d_source.js` 注入 PCB / 3D / 电路图模块：根据元件与导线自动生成板框、焊盘、铜箔走线、丝印、飞线与 DRC；支持 PCB SVG、Gerber ZIP（含 Excellon 钻孔与 BOM）导出；3D 预览为 Canvas 2.5D 投影并实时联动仿真状态；电路图基于并查集网表自动布局并支持 SVG / PNG 导出。
+- 自动布线在 `dragComp || dragPackage` 期间采用 `buildDragRoute` 稳定简化路径，松手后触发完整避障布线，避免拖动时每帧重算导致抽搐。
 
 ## 3. Python 版
 
