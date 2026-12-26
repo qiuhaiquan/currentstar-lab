@@ -14742,6 +14742,7 @@ if (typeof addPreset === "function" && typeof PRESET_BUILDERS !== "undefined") {
       this._marketplaceError = "";
       this._marketLoading = false;
       this._externalRecords = [];
+      this._directBlockedHosts = new Set();
       this._loadCatalog();
       this._loadState();
       this._activateEnabled();
@@ -15124,15 +15125,33 @@ if (typeof addPreset === "function" && typeof PRESET_BUILDERS !== "undefined") {
     }
 
     async _fetchText(url) {
+      const fetchWithTimeout = async (target, ms) => {
+        const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), ms) : null;
+        try {
+          return await fetch(target, { cache: "no-store", signal: ctrl ? ctrl.signal : undefined });
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+      };
+      let host = "";
+      try { host = new URL(url).hostname.toLowerCase(); } catch (_) {}
       let directErr = null;
-      try {
-        const res = await fetch(url, { cache: "no-store" });
-        if (res.ok) return await res.text();
-        directErr = new Error("HTTP " + res.status);
-      } catch (err) { directErr = err; }
+      if (!this._directBlockedHosts.has(host)) {
+        try {
+          const res = await fetchWithTimeout(url, 2500);
+          if (res.ok) return await res.text();
+          directErr = new Error("HTTP " + res.status);
+        } catch (err) {
+          directErr = err;
+          if (host) this._directBlockedHosts.add(host);
+        }
+      } else {
+        directErr = new Error("直连已跳过");
+      }
       const proxyUrl = this._serverBase() + "/api/plugins/fetch?url=" + encodeURIComponent(url);
       try {
-        const res = await fetch(proxyUrl, { cache: "no-store" });
+        const res = await fetchWithTimeout(proxyUrl, 20000);
         if (res.ok) return await res.text();
         let detail = "HTTP " + res.status;
         try { const j = await res.json(); if (j && j.error) detail += " " + j.error; } catch (_) {}

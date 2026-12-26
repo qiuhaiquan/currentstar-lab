@@ -1,8 +1,34 @@
 {
   "schema": "currentstar.update/1",
   "product": "currentstar-lab",
-  "latest": "2.1.0",
+  "latest": "2.1.1",
   "versions": [
+    {
+      "version": "2.1.1",
+      "channel": "stable",
+      "releasedAt": "2026-12-26",
+      "notes": "新增插件市场与 Git 仓库插件安装；修复版权/插件按钮重叠；修复安卓/鸿蒙 WebView 画布与元件触摸拖动。",
+      "platforms": {
+        "web": {
+          "file": "index.html",
+          "url": "/files/2.1.1/web/index.html",
+          "size": 717598,
+          "sha256": "48c2f174bc1290893e1e088d08bedda8f42d49290b186d602dd6f24b886b195a"
+        },
+        "android": {
+          "file": "CurrentStarLab-android.apk",
+          "url": "/files/2.1.1/android/CurrentStarLab-android.apk",
+          "size": 246465,
+          "sha256": "d0294b9d7764c77de7303449d2aceb08fdcfc64ba83899ecb48d31e0e8634523"
+        },
+        "python": {
+          "file": "currentstar_lab-2.1.1-py3-none-any.whl",
+          "url": "/files/2.1.1/python/currentstar_lab-2.1.1-py3-none-any.whl",
+          "size": 114452,
+          "sha256": "da4754556c1442ff2809c28cc956b44723447d4100c7e17179e6c98602e2d60f"
+        }
+      }
+    },
     {
       "version": "2.1.0",
       "channel": "stable",
@@ -80,5 +106,5 @@
       }
     }
   ],
-  "updatedAt": "2026-12-26T16:19:52+0800"
+  "updatedAt": "2026-12-26T17:00:16+0800"
 }

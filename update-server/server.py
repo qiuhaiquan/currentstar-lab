@@ -12,6 +12,7 @@ Run:
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import posixpath
@@ -107,17 +108,53 @@ class UpdateHandler(SimpleHTTPRequestHandler):
         if u.scheme not in ("https", "http") or host not in PLUGIN_PROXY_HOSTS:
             self._json({"error": "host not allowed", "host": host}, 403)
             return
-        req = urllib.request.Request(url, headers={
-            "User-Agent": "CurrentStarLab-PluginMarket/1.0",
-            "Accept": "application/json, text/plain, */*",
-        })
+        data = None
+        ctype = "application/octet-stream"
         try:
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                data = resp.read(2 * 1024 * 1024 + 1)
-                if len(data) > 2 * 1024 * 1024:
-                    self._json({"error": "remote file too large"}, 413)
-                    return
-                ctype = resp.headers.get("Content-Type", "application/octet-stream")
+            if host == "raw.githubusercontent.com":
+                # Some networks reset raw.githubusercontent.com; use GitHub Contents API instead.
+                parts = [p for p in urllib.parse.unquote(u.path).split("/") if p]
+                if len(parts) >= 4:
+                    owner, repo, branch = parts[0], parts[1], parts[2]
+                    rel_path = "/".join(parts[3:])
+                    api_url = (
+                        f"https://api.github.com/repos/{owner}/{repo}/contents/{urllib.parse.quote(rel_path)}?ref="
+                        f"{urllib.parse.quote(branch)}"
+                    )
+                    api_req = urllib.request.Request(api_url, headers={
+                        "User-Agent": "CurrentStarLab-PluginMarket/1.0",
+                        "Accept": "application/vnd.github+json",
+                    })
+                    with urllib.request.urlopen(api_req, timeout=15) as resp:
+                        info = json.loads(resp.read().decode("utf-8"))
+                    if isinstance(info, dict) and isinstance(info.get("content"), str):
+                        data = base64.b64decode(info["content"])
+                        low = rel_path.lower()
+                        if low.endswith(".json"):
+                            ctype = "application/json; charset=utf-8"
+                        elif low.endswith((".js", ".mjs", ".cjs")):
+                            ctype = "application/javascript; charset=utf-8"
+                        elif low.endswith(".md"):
+                            ctype = "text/markdown; charset=utf-8"
+                        else:
+                            ctype = "text/plain; charset=utf-8"
+                    else:
+                        self._json({"error": "GitHub API returned no content", "url": url}, 502)
+                        return
+            if data is None:
+                req = urllib.request.Request(url, headers={
+                    "User-Agent": "CurrentStarLab-PluginMarket/1.0",
+                    "Accept": "application/json, text/plain, */*",
+                })
+                with urllib.request.urlopen(req, timeout=15) as resp:
+                    data = resp.read(2 * 1024 * 1024 + 1)
+                    if len(data) > 2 * 1024 * 1024:
+                        self._json({"error": "remote file too large"}, 413)
+                        return
+                    ctype = resp.headers.get("Content-Type", "application/octet-stream")
+            if len(data) > 2 * 1024 * 1024:
+                self._json({"error": "remote file too large"}, 413)
+                return
         except urllib.error.HTTPError as exc:
             self._json({"error": f"remote HTTP {exc.code}", "url": url}, 502)
             return
@@ -131,7 +168,6 @@ class UpdateHandler(SimpleHTTPRequestHandler):
         self.end_headers()
         if not head:
             self.wfile.write(data)
-
     def _handle_get(self, head: bool) -> None:
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
