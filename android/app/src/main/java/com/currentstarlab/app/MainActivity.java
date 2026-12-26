@@ -29,6 +29,9 @@ public class MainActivity extends Activity {
         window.setNavigationBarColor(Color.rgb(8, 16, 29));
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
+            WebView.setWebContentsDebuggingEnabled(true); // allow chrome://inspect / adb devtools
+        }
         webView = new WebView(this);
         webView.setBackgroundColor(Color.rgb(8, 16, 29));
         setContentView(webView);

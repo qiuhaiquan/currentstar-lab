@@ -210,11 +210,26 @@ class App:
                 result = info["callback"](self.circuit)
             except TypeError:
                 result = info["callback"]()
-            self._set_status(f"插件命令 {cid}: {result}")
+            text = str(result)
+            if "\n" in text or len(text) > 90:
+                self._show_report(info["title"], text)
+            self._set_status(f"插件命令 {cid}: {text.splitlines()[0] if text else ''}")
 
         for cid, info in self.pm.commands.items():
             tk.Button(cmds, text=info["title"], bg=PANEL2, fg=FG, relief="flat",
                       command=lambda c=cid: run_command(c)).pack(side="left", padx=4)
+
+    def _show_report(self, title: str, text: str) -> None:
+        win = tk.Toplevel(self.root)
+        win.title(title)
+        win.geometry("720x560")
+        win.configure(bg=BG)
+        tk.Label(win, text=title, bg=BG, fg=ACCENT, font=("Sans", 13, "bold")).pack(anchor="w", padx=14, pady=(12, 6))
+        body = tk.Text(win, bg=PANEL, fg=FG, relief="flat", wrap="word", padx=12, pady=10, font=("Sans", 11))
+        body.pack(fill="both", expand=True, padx=14, pady=6)
+        body.insert("1.0", text)
+        body.config(state="disabled")
+        tk.Button(win, text="关闭", command=win.destroy, bg=PANEL2, fg=FG, relief="flat", padx=16, pady=6).pack(pady=10)
 
     # ------------------------------------------------------------ coordinate
     def _world_to_screen(self, x: float, y: float) -> Tuple[float, float]:

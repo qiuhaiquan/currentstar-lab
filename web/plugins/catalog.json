@@ -115,6 +115,16 @@
       "components": []
     },
     {
+      "id": "ai-assistant",
+      "name": "AI 电路助手",
+      "version": "2.0.0",
+      "category": "tools",
+      "description": "本地 AI 电路分析插件：检查电源、限流/短路、开路开关、LED 限流、悬空引脚、MCU 错误与 PWM 状态，生成修复建议；支持通过 window.CurrentLabAIProvider 接入外部 AI 模型。",
+      "enabledByDefault": true,
+      "features": ["ai", "circuit-analysis", "ai-assistant"],
+      "components": []
+    },
+    {
       "id": "presets",
       "name": "预制电路库（229 例）",
       "version": "2.0.0",

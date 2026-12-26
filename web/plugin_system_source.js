@@ -125,8 +125,178 @@
         getCircuitSummary() {
           try { return { components: components.length, wires: wires.length, simTime }; }
           catch (_) { return { components: 0, wires: 0, simTime: 0 }; }
-        }
+        },
+        getCircuitState() { return manager._circuitState(); },
+        showReport(title, text) { manager._showReport(title, text); }
       };
+    }
+
+    _circuitState() {
+      try {
+        const comps = components.map((c, idx) => ({
+          index: idx, type: c.type, label: c.label || "", x: c.x, y: c.y,
+          pinCount: c.pins ? c.pins.length : 0,
+          pinVolt: c.pinVolt ? Array.from(c.pinVolt) : [],
+          current: c.current || 0,
+          closed: !!c.closed,
+          ledOn: !!c.ledOn, lampVoltage: c.lampVoltage || 0,
+          motorOn: !!c.motorOn, buzzerOn: !!c.buzzerOn,
+          relayOn: !!c.relayOn, regOn: !!c.regOn, servoOn: !!c.servoOn,
+          mcuError: c.mcuError || "",
+          mcuModes: c.mcuModes ? Array.from(c.mcuModes) : [],
+          mcuPwm: c.mcuPwm ? Array.from(c.mcuPwm) : [],
+          limited: !!c.limited,
+          powerCurrent: c.powerCurrent || 0,
+          terminalVolt: c.terminalVolt || 0,
+          volt: Number(c.volt != null ? c.volt : (c.opts && c.opts.volt) || 5),
+          currentMax: Number(c.currentMax != null ? c.currentMax : (c.opts && c.opts.currentMax) || 0.1),
+          opts: c.opts || {}
+        }));
+        const wdata = wires.map((w, idx) => ({
+          index: idx, c1: components.indexOf(w.c1), p1: w.pin1,
+          c2: components.indexOf(w.c2), p2: w.pin2,
+          current: w.current || 0, avgCurrent: w.avgCurrent || 0, powered: !!w.powered
+        }));
+        let pwmActive = false;
+        try { pwmActive = typeof hasActivePwm === "function" ? hasActivePwm() : false; } catch (_) {}
+        return { components: comps, wires: wdata, simTime, pwmActive };
+      } catch (err) {
+        return { components: [], wires: [], simTime: 0, pwmActive: false, error: String(err) };
+      }
+    }
+
+    _analyzeCircuit() {
+      const state = this._circuitState();
+      const comps = state.components || [];
+      const wdata = state.wires || [];
+      const NAMES = {
+        power: "电源", hvpower: "高压电源", gnd: "接地", switch: "开关", pushbutton: "按键",
+        lamp: "灯泡", led: "LED", resistor: "电阻", cap: "电容", inductor: "电感",
+        diode: "二极管", zener: "稳压管", npn: "NPN", pnp: "PNP", nmos: "NMOS", mcu: "单片机",
+        relay: "继电器", reg7805: "LM7805", servo: "舵机", motor: "电机", buzzer: "蜂鸣器",
+        ledmatrix: "LED 点阵", and: "与门", or: "或门", not: "非门", xor: "异或门",
+        nand: "与非门", nor: "或非门", xnor: "同或门", buf: "缓冲器", dff: "D触发器", jkff: "JK触发器"
+      };
+      const nm = (c) => NAMES[c.type] || c.type;
+      const label = (c) => `${nm(c)}${c.label ? "「" + c.label + "」" : ""}`;
+      const issues = [], hints = [], notes = [];
+      const powers = comps.filter(c => c.type === "power" || c.type === "hvpower");
+      const grounds = comps.filter(c => c.type === "gnd");
+      if (!comps.length) return { ok: false, title: "AI 电路分析", report: "画布是空的，先添加电源、开关和灯泡试试吧。", issues: ["电路为空"], hints: ["可以从左侧元件库添加元件，或在预制电路下拉中选择一个示例。"] };
+      if (!powers.length) issues.push("未检测到电源，电路没有供电。");
+      if (!grounds.length && powers.length) notes.push("未放置接地符号：电源负极已作为 0V 参考；多电源/传感器电路建议添加 GND 统一参考。");
+      for (const p of powers) {
+        if (p.limited || Math.abs(p.powerCurrent) > p.currentMax * 1.05) {
+          issues.push(`${label(p)} 触发限流（${Math.abs(p.powerCurrent).toFixed(2)}A > ${p.currentMax}A），可能存在短路或负载过重。`);
+          hints.push("检查电源正负极是否被导线直接短接，或减小并联负载 / 提高电源限流。");
+        }
+      }
+      const connected = new Set();
+      for (const w of wdata) {
+        if (w.c1 >= 0) connected.add(w.c1 + ":" + w.p1);
+        if (w.c2 >= 0) connected.add(w.c2 + ":" + w.p2);
+      }
+      let floating = 0;
+      for (const c of comps) {
+        if (["pcb", "magnet", "junction", "gnd"].includes(c.type)) continue;
+        for (let i = 0; i < c.pinCount; i++) {
+          if (!connected.has(c.index + ":" + i)) floating++;
+        }
+      }
+      if (floating > 0) notes.push(`检测到 ${floating} 个未连接引脚；若电路工作异常，请检查悬空引脚。`);
+      const leds = comps.filter(c => c.type === "led");
+      for (const led of leds) {
+        const dv = (led.pinVolt[0] || 0) - (led.pinVolt[1] || 0);
+        if (led.ledOn && led.current > 0.035) {
+          issues.push(`${label(led)} 电流 ${(led.current * 1000).toFixed(1)}mA 偏大，可能缺少限流电阻。`);
+          hints.push("在 LED 支路中串联 220Ω–1kΩ 限流电阻。");
+        } else if (!led.ledOn && dv > 2.2) {
+          hints.push(`${label(led)} 两端有 ${dv.toFixed(2)}V 但未点亮，可能反接或缺少限流电阻。`);
+        }
+      }
+      const switches = comps.filter(c => c.type === "switch" || c.type === "pushbutton");
+      const openSwitches = switches.filter(c => !c.closed);
+      if (openSwitches.length) notes.push(`有 ${openSwitches.length} 个开关处于断开状态。`);
+      const mcuErrors = comps.filter(c => c.type === "mcu" && c.mcuError);
+      for (const m of mcuErrors) issues.push(`${label(m)} 程序错误：${m.mcuError}`);
+      if (state.pwmActive) {
+        const pwmInfo = [];
+        for (const m of comps.filter(c => c.type === "mcu")) {
+          for (let i = 0; i < (m.mcuPwm || []).length; i++) {
+            if (m.mcuPwm[i] != null && m.mcuPwm[i] > 0 && m.mcuPwm[i] < 255) pwmInfo.push(`D${i}=${Math.round(m.mcuPwm[i] / 2.55)}%`);
+          }
+        }
+        notes.push(`PWM 实际高频切换中：${pwmInfo.join("、") || "已激活"}`);
+      }
+      const matrices = comps.filter(c => c.type === "ledmatrix");
+      for (const m of matrices) {
+        const rows = [0,1,2,3,4,5,6,7].filter(i => (m.pinVolt[i] || 0) > 2.5).length;
+        const cols = [8,9,10,11,12,13,14,15].filter(i => (m.pinVolt[i] || 0) <= 2.5).length;
+        notes.push(`${label(m)} 当前点亮 ${rows} 行 × ${cols} 列 = ${rows * cols} 像素`);
+      }
+      const counts = {};
+      for (const c of comps) counts[nm(c)] = (counts[nm(c)] || 0) + 1;
+      const countText = Object.entries(counts).map(([k, v]) => `${k}×${v}`).join("、");
+      const title = issues.length ? "AI 电路分析：发现需要关注的问题" : (hints.length ? "AI 电路分析：可以优化" : "AI 电路分析：电路基本正常");
+      const lines = [`元件 ${comps.length} 个 · 导线 ${wdata.length} 条 · 仿真时间 ${state.simTime.toFixed(2)}s`, `元件构成：${countText}`];
+      if (issues.length) lines.push("", "发现问题：", ...issues.map(x => "• " + x));
+      if (hints.length) lines.push("", "优化建议：", ...hints.map(x => "• " + x));
+      if (notes.length) lines.push("", "诊断信息：", ...notes.map(x => "• " + x));
+      if (!issues.length && !hints.length) lines.push("", "未发现明显问题。可继续用探针测量、添加到示波器观察波形，或尝试更改电路参数。");
+      return { ok: issues.length === 0, title, report: lines.join("\n"), issues, hints, notes };
+    }
+
+    _showReport(title, text) {
+      let el = document.getElementById("aiReportModal");
+      if (!el) {
+        el = document.createElement("div");
+        el.id = "aiReportModal";
+        Object.assign(el.style, {
+          position: "fixed", inset: "0", background: "rgba(2,6,14,.72)", zIndex: 10000,
+          display: "flex", alignItems: "center", justifyContent: "center", padding: "18px"
+        });
+        el.innerHTML = `<div class="ai-report-box" style="width:min(760px,96vw);max-height:86vh;overflow:auto;background:#0d1728;border:1px solid #38bdf8;border-radius:14px;padding:16px 18px;color:#e2e8f0;font:13px/1.6 system-ui,sans-serif;box-shadow:0 24px 70px rgba(0,0,0,.65)">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px">
+            <strong id="aiReportTitle" style="color:#7dd3fc;font-size:15px">AI 电路助手</strong>
+            <button id="aiReportClose" type="button" style="background:#1e3a5f;color:#e2e8f0;border:1px solid #38bdf8;border-radius:999px;padding:6px 12px;cursor:pointer">关闭</button>
+          </div>
+          <pre id="aiReportBody" style="white-space:pre-wrap;word-break:break-word;margin:0;font:13px/1.7 system-ui,sans-serif;color:#dbeafe"></pre>
+          <div id="aiReportFoot" style="margin-top:12px;color:#8aa2c2;font-size:11.5px"></div>
+        </div>`;
+        el.addEventListener("click", (e) => { if (e.target === el) el.style.display = "none"; });
+        document.body.appendChild(el);
+        el.querySelector("#aiReportClose").onclick = () => { el.style.display = "none"; };
+      }
+      el.style.display = "flex";
+      el.querySelector("#aiReportTitle").textContent = title || "AI 电路助手";
+      el.querySelector("#aiReportBody").textContent = text || "";
+      el.querySelector("#aiReportFoot").textContent = typeof window.CurrentLabAIProvider === "function"
+        ? "本地规则引擎已启用 · 外部 AI 提供器：已连接" : "本地规则引擎已启用 · 可在 window.CurrentLabAIProvider 接入外部模型";
+    }
+
+    _activateAI(plugin) {
+      const api = plugin.api || (plugin.api = this._createApi(plugin));
+      const runAnalyze = () => {
+        if (typeof window.CurrentLabAIProvider === "function") {
+          try {
+            const result = window.CurrentLabAIProvider(
+              "请分析当前电路并给出改进建议", this._circuitState()
+            );
+            if (result && typeof result.then === "function") {
+              return result.then(txt => { this._showReport("AI 电路分析（外部模型）", String(txt || "")); });
+            }
+            if (result) { this._showReport("AI 电路分析（外部模型）", String(result)); return; }
+          } catch (err) { console.warn("[AI provider]", err); }
+        }
+        const r = this._analyzeCircuit();
+        this._showReport(r.title, r.report);
+      };
+      api.registerCommand("analyze", "AI 分析当前电路", runAnalyze);
+      api.registerCommand("explain", "AI 元件清单与状态", () => {
+        const state = this._circuitState();
+        const lines = state.components.map(c => `${c.label || c.type}: ${c.type} · V=${(c.pinVolt[0] || 0).toFixed(2)}V · I=${(c.current * 1000).toFixed(2)}mA`);
+        this._showReport("AI 元件清单", lines.join("\n") || "画布为空");
+      });
     }
 
     _activateEnabled() {
@@ -142,6 +312,9 @@
     _activate(plugin) {
       if (plugin.api) return;
       plugin.api = this._createApi(plugin);
+      if (plugin.id === "ai-assistant" && typeof plugin.activate !== "function") {
+        try { this._activateAI(plugin); } catch (err) { console.warn("[plugin] AI activate failed:", err); }
+      }
       if (typeof plugin.activate === "function") {
         try { plugin.activate(plugin.api); } catch (err) { console.warn("[plugin] activate failed:", plugin.id, err); }
       }
@@ -153,7 +326,12 @@
       if (!plugin) return false;
       if (plugin.enabled === enabled) return true;
       if (enabled) { this._indexPlugin(plugin); this._activate(plugin); }
-      else { this._unindexPlugin(plugin); this.bus.emit("plugin:deactivated", { id }); }
+      else {
+        this._unindexPlugin(plugin);
+        for (const [cid, cmd] of [...this.commands]) if (cmd.plugin === id) this.commands.delete(cid);
+        plugin.api = null;
+        this.bus.emit("plugin:deactivated", { id });
+      }
       plugin.enabled = enabled;
       this._saveState();
       this._applyState();

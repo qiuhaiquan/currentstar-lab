@@ -21,6 +21,7 @@ inline const std::vector<CatalogPlugin>& catalog_plugins() {
     {"industrial", "工业与高压系统", "2.0.0", "components", "高压电源、断路器、隔离开关、接触器、三相异步电机、工业风机、水泵、传送带、电焊机、特斯拉线圈、电磁铁、干簧管、永磁体。", true, {"hvpower", "hvbreaker", "hvisolator", "contactor", "inductionmotor", "factoryfan", "waterpump", "conveyor", "welder", "tesla", "electromagnet", "reed", "magnet"}, {"industrial", "hv"}},
     {"maker", "创客与仿真模块", "2.0.0", "components", "PCB 背景板、随机发生器、给定积分器、8×8 LED 点阵屏（R0–R7 行、C0–C7 列）。", true, {"pcb", "random", "integrator", "ledmatrix"}, {"pcb", "random", "integrator", "led-matrix"}},
     {"instruments", "测量仪器", "2.0.0", "tools", "鼠标探针、万用表、双通道示波器（支持毫秒时基）、8 通道逻辑分析仪。", true, {}, {"probe", "multimeter", "oscilloscope", "logic-analyzer"}},
+    {"ai-assistant", "AI 电路助手", "2.0.0", "tools", "本地 AI 电路分析插件：检查电源、限流/短路、开路开关、LED 限流、悬空引脚、MCU 错误与 PWM 状态，生成修复建议；支持通过 window.CurrentLabAIProvider 接入外部 AI 模型。", true, {}, {"ai", "circuit-analysis", "ai-assistant"}},
     {"presets", "预制电路库（229 例）", "2.0.0", "content", "14 个分组共 229 种预制电路：基础、数字逻辑、集成电路、传感、瞬态、大型综合电路、实用系统、单片机、无线、创客及 PWM 专题。", true, {}, {"presets"}},
   };
   return plugins;

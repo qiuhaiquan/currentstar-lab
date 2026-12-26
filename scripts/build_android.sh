@@ -53,7 +53,7 @@ cp "$BUILD/base.apk" "$BUILD/unsigned.apk"
 "$BT/zipalign" -f -p 4 "$BUILD/unsigned.apk" "$BUILD/aligned.apk"
 
 echo "[6/6] sign APK"
-KS="$BUILD/debug.keystore"
+KS="$PROJ/debug.keystore"
 if [ ! -f "$KS" ]; then
   keytool -genkeypair -v -keystore "$KS" -storepass android -keypass android \
     -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \

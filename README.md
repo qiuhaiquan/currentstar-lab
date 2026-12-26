@@ -1,7 +1,7 @@
 # 电流星实验室 · CurrentStar Lab
 
 一个跨 **Web / Windows (x64 + x86) / Android / Python** 的插件化互动电路与逻辑仿真教具。
-所有功能组都由统一插件目录 [`plugins/catalog.json`](plugins/catalog.json) 提供：12 个内置插件、84 种元件、229 个共享预制电路。
+所有功能组都由统一插件目录 [`plugins/catalog.json`](plugins/catalog.json) 提供：13 个内置插件（含 AI 电路助手）、84 种元件、229 个共享预制电路。
 
 ![展示图](展示图/01-主界面与实时电路仿真.png)
 
@@ -26,7 +26,7 @@
 ```bash
 cd python
 PYTHONPATH=. python3 -m currentlab              # Tkinter 图形界面
-PYTHONPATH=. python3 -m currentlab plugins      # 查看 12 个插件与 84 种元件
+PYTHONPATH=. python3 -m currentlab plugins      # 查看 13 个插件与 84 种元件
 PYTHONPATH=. python3 -m currentlab presets      # 查看 229 个共享预制电路
 PYTHONPATH=. python3 -m unittest discover -s tests -v
 ```

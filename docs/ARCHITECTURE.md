@@ -2,11 +2,12 @@
 
 ## 1. 插件优先
 
-统一插件清单 `plugins/catalog.json`（schema `currentlab.plugins/1`）描述 12 个插件：
+统一插件清单 `plugins/catalog.json`（schema `currentlab.plugins/1`）描述 13 个插件：
 
 - `simulation-core`：求解器、瞬态、导线电感、环境、封装
 - `passive` / `semiconductor` / `sensors` / `digital-logic` / `ics` / `mcu-pwm` / `wireless` / `industrial` / `maker`：84 种元件
 - `instruments`：探针、万用表、示波器、逻辑分析仪
+- `ai-assistant`：AI 电路助手（本地规则分析 + `window.CurrentLabAIProvider` 外部模型钩子）
 - `presets`：14 个分组、229 个预制电路
 
 各语言运行时共享同一份清单，并可独立扩展（参见 `plugins/examples/`）。

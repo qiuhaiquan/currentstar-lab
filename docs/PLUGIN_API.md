@@ -52,7 +52,22 @@ const api = pm.registerExternal({
 });
 ```
 
-`api` 可用方法：`on/off/emit`、`registerPreset`、`registerCommand`、`registerInstrument`、`getSnapshot`、`getCircuitSummary`、`toast`。
+`api` 可用方法：`on/off/emit`、`registerPreset`、`registerCommand`、`registerInstrument`、`getSnapshot`、`getCircuitSummary`、`getCircuitState`、`showReport`、`toast`。
+
+### AI 电路助手插件
+
+`ai-assistant` 内置两个命令：`AI 分析当前电路` 与 `AI 元件清单与状态`。本地分析会检查电源缺失、限流/短路、开关断开、LED 过流/反接、MCU 程序错误、悬空引脚、PWM 与 LED 点阵状态。
+
+接入外部模型（可选）：
+
+```js
+window.CurrentLabAIProvider = async function (prompt, circuitState) {
+  // circuitState = { components, wires, simTime, pwmActive }
+  return "模型返回的分析文本";
+};
+```
+
+当提供器返回 `Promise` 时，AI 插件会等待结果并在报告弹窗中展示；未提供时使用本地规则引擎。Python 版对应命令为 `ai.analyze` / `ai.explain`，C++ 版提供 `ai.analyze` 命令。
 
 ## Python API
 

@@ -55,6 +55,11 @@ void PluginManager::register_builtin_catalog() {
                      [] { return std::string("默认 0.12 mH/px，随线长变化，可覆盖为 0 关闭"); },
                      "simulation-core");
   }
+  if (plugins_.count("ai-assistant")) {
+    register_command("ai.analyze", "AI 电路助手",
+                     [] { return std::string("AI 电路助手已启用：检查电源、限流/短路、LED、悬空引脚与 PWM 状态"); },
+                     "ai-assistant");
+  }
 }
 
 void PluginManager::register_external(const Plugin& plugin) {

@@ -29,3 +29,5 @@ Android 原生 WebView 宿主 + 插件桥接，资产内置完整 Web 版单文�
   - `toast(msg)` / `setFullscreen(bool)` / `onPluginsReady(enabled,total)`
 - `assets/android_bridge.js` 在页面加载完成后注册 `android-shell` 原生插件，添加设备信息、目录检测、全屏命令到插件管理器。
 - Web 插件管理器在 Android 上同样可用：右下角「🧩 插件」。所有开关保存于 WebView localStorage。
+- 内置 `ai-assistant` 插件：可在插件面板中运行「AI 分析当前电路」，检查电源、限流、LED、悬空引脚与 PWM 状态。
+- 已启用 `WebView.setWebContentsDebuggingEnabled(true)`，可通过 `adb forward tcp:9333 localabstract:webview_devtools_remote_<pid>` 使用 Chrome DevTools 调试页面。
