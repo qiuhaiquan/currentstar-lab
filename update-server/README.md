@@ -18,7 +18,11 @@
 - `GET /health` → 健康检查
 - `GET /manifest.json` → 版本与平台文件清单（`Cache-Control: no-store`）
 - `GET /files/<version>/<platform>/<file>` → 下载产物
+- `GET /plugins/` → 网页版插件市场（浏览、搜索、ZIP / 清单+JS / Git 仓库上传）
+- `GET /plugins/developer.html` → 插件开发者 API 文档
 - `GET /plugins/marketplace.json` → 插件市场清单
+- `GET /plugins/packages/<id>/<file>` → 服务器托管的已上传插件文件
+- `POST /api/plugins/upload` → 上传插件（`type: zip / files / repo`，自动更新市场清单）
 - `GET /api/plugins/fetch?url=<encoded>` → 远程 Git 插件文件代理（仅允许 GitHub / Gitee / GitLab / jsDelivr 等常见域名，最大 2MB）
 
 客户端默认地址：`http://qhq-webside.cc:18765`

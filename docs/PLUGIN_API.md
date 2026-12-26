@@ -72,11 +72,15 @@ Web / Android 的「🧩 插件」面板可直接粘贴仓库地址安装，支�
 
 ## 插件市场
 
-更新服务器提供静态插件市场清单：
+更新服务器提供网页版插件市场、开发者文档与上传接口：
 
-- `GET http://qhq-webside.cc:18765/plugins/marketplace.json`
-- 条目字段：`id`、`name`、`version`、`description`、`repo`、`path`（可选）、`branch`（可选）、`manifestUrl`（可选）、`features`、`homepage`、`license`、`verified`
-- 客户端打开插件管理器时自动加载，点击「安装」即可从对应 Git 仓库解析并安装；可用 `scripts/deploy_update_server.sh` 同步更新 `update-server/plugins/marketplace.json`。
+- `GET http://qhq-webside.cc:18765/plugins/` → 网页版插件市场（浏览、搜索、上传插件）
+- `GET http://qhq-webside.cc:18765/plugins/developer.html` → 插件开发者 API 文档
+- `GET http://qhq-webside.cc:18765/plugins/marketplace.json` → 市场清单 JSON
+- `GET http://qhq-webside.cc:18765/plugins/packages/<id>/...` → 服务器托管的已上传插件文件
+- `POST http://qhq-webside.cc:18765/api/plugins/upload` → 上传接口，支持 `type: zip`（base64 ZIP）、`type: files`（清单 + 入口 JS）、`type: repo`（Git 仓库元数据）；上传后自动写入 `plugins/packages/<id>/` 并更新 `marketplace.json`
+- 条目字段：`id`、`name`、`version`、`description`、`author`、`category`、`repo`、`path`、`branch`、`manifestUrl`、`source`、`features`、`homepage`、`license`、`verified`、`uploadedAt`
+- 客户端打开插件管理器时自动加载，点击「安装」即可从服务器托管或 Git 仓库解析并安装；插件面板提供「🌐 插件市场网页 / 上传」与「📘 开发者 API 文档」入口。
 
 ## Web API
 

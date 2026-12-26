@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>电流星实验室 · 插件开发者 API 文档</title>
+<style>
+  :root{--bg:#060c17;--panel:#0d1728;--line:#223a58;--text:#e2e8f0;--muted:#8aa2c2;--accent:#38bdf8}
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(circle at 50% 0,#102a47 0,#071020 44%,#040911 100%);color:var(--text);font:14px/1.7 system-ui,-apple-system,"Segoe UI",sans-serif}
+  a{color:#7dd3fc}
+  .wrap{max-width:1040px;margin:0 auto;padding:24px 18px 60px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+  h1{margin:0;font-size:24px}
+  .sub{color:var(--muted);font-size:12.5px;margin:4px 0 0}
+  .btn{display:inline-flex;align-items:center;gap:5px;background:#16233c;border:1px solid #345273;color:var(--text);border-radius:8px;padding:7px 12px;font-size:12.5px;text-decoration:none;cursor:pointer}
+  .btn:hover{background:#1e3a5f}
+  .card{background:rgba(10,18,32,.92);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-bottom:16px;box-shadow:0 12px 34px rgba(0,0,0,.25)}
+  h2{margin:0 0 8px;font-size:18px;color:#7dd3fc}
+  h3{margin:16px 0 6px;font-size:14.5px;color:#bae6fd}
+  p{margin:7px 0;color:#c4d4e8;font-size:13px}
+  ul{margin:6px 0;padding-left:20px;color:#c4d4e8;font-size:13px}
+  li{margin:4px 0}
+  code{background:#07111f;border:1px solid #213a58;border-radius:4px;padding:1px 5px;font:12px/1.5 ui-monospace,Consolas,monospace;color:#bae6fd}
+  pre{background:#07111f;border:1px solid #213a58;border-radius:10px;padding:12px 14px;overflow:auto;font:12px/1.6 ui-monospace,Consolas,monospace;color:#dbeafe;margin:8px 0}
+  table{width:100%;border-collapse:collapse;margin:8px 0;font-size:12.5px}
+  th,td{border:1px solid #203650;padding:7px 9px;text-align:left;vertical-align:top}
+  th{background:#0b1a2d;color:#93c5fd;font-weight:600}
+  td{color:#cbd5e1}
+  .note{border-left:3px solid #38bdf8;background:rgba(56,189,248,.08);padding:9px 12px;border-radius:0 8px 8px 0;color:#bae6fd;font-size:12.5px;margin:10px 0}
+  .warn{border-left-color:#f59e0b;background:rgba(245,158,11,.08);color:#fde68a}
+  .badge{display:inline-block;font-size:10.5px;background:#123a5a;border:1px solid #28506f;color:#7dd3fc;border-radius:999px;padding:1px 7px;margin-left:6px}
+  .toc{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .toc a{font-size:12px;background:#0c1d31;border:1px solid #2a4868;border-radius:999px;padding:3px 10px;text-decoration:none;color:#93c5fd}
+  footer{text-align:center;color:#64748b;font-size:11.5px;margin-top:24px}
+  @media(max-width:640px){.wrap{padding:16px 12px 40px}pre{font-size:11px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>📘 电流星实验室 · 插件开发者 API 文档</h1>
+      <p class="sub">插件清单格式、Web 插件 API、Git 仓库发布与服务器上传接口说明。</p>
+    </div>
+    <div>
+      <a class="btn" href="/plugins/">返回插件市场</a>
+      <a class="btn" href="/plugins/marketplace.json" target="_blank" rel="noopener">marketplace.json</a>
+    </div>
+  </header>
+  <div class="card">
+    <div class="toc">
+      <a href="#format">插件格式</a><a href="#api">Web API</a><a href="#events">事件</a><a href="#repo">Git 仓库</a><a href="#upload">上传接口</a><a href="#http">HTTP 接口</a><a href="#security">安全提示</a>
+    </div>
+  </div>
+
+  <section class="card" id="format">
+    <h2>1. 插件清单格式（currentlab.plugin/1）</h2>
+    <p>第三方插件放在任意 GitHub / Gitee / GitLab 仓库根目录（或子目录），或直接上传 ZIP。仓库中需要提供 <code>currentlab-plugin.json</code>（也兼容 <code>plugin.json</code>）：</p>
+    <pre>{
+  "schema": "currentlab.plugin/1",
+  "id": "my-web-plugin",
+  "name": "我的 Web 插件",
+  "version": "1.0.0",
+  "description": "插件说明",
+  "author": "作者名字",
+  "category": "extension",
+  "license": "MIT",
+  "homepage": "https://github.com/作者/仓库",
+  "web": "plugin.js",
+  "features": ["example"],
+  "components": [],
+  "minAppVersion": "2.2.1"
+}</pre>
+    <table>
+      <tr><th>字段</th><th>必填</th><th>说明</th></tr>
+      <tr><td><code>schema</code></td><td>推荐</td><td>固定为 <code>currentlab.plugin/1</code></td></tr>
+      <tr><td><code>id</code></td><td>是</td><td>唯一标识，仅字母数字及 <code>. _ -</code>，长度 2–64；入口 JS 注册的 id 必须一致</td></tr>
+      <tr><td><code>name</code> / <code>version</code></td><td>是</td><td>显示名称与语义版本号</td></tr>
+      <tr><td><code>web</code></td><td>是</td><td>Web 入口 JS 相对路径（兼容 <code>entry</code> / <code>main</code>，也可写 <code>{"web":"plugin.js"}</code>）</td></tr>
+      <tr><td><code>description</code> / <code>author</code> / <code>license</code> / <code>homepage</code></td><td>推荐</td><td>市场与插件管理器展示信息</td></tr>
+      <tr><td><code>features</code></td><td>否</td><td>功能标签数组，用于搜索与能力声明</td></tr>
+      <tr><td><code>components</code></td><td>否</td><td>归属的元件类型列表（用于禁用插件时隐藏元件）</td></tr>
+      <tr><td><code>minAppVersion</code></td><td>否</td><td>建议最低应用版本</td></tr>
+    </table>
+  </section>
+
+  <section class="card" id="api">
+    <h2>2. Web 插件 API <span class="badge">window.CurrentLabPlugins</span></h2>
+    <p>入口 JS 在页面加载后执行，必须调用 <code>window.CurrentLabPlugins.registerExternal(def)</code> 注册与清单 <code>id</code> 相同的插件：</p>
+    <pre>(function () {
+  if (!window.CurrentLabPlugins) return;
+
+  window.CurrentLabPlugins.registerExternal({
+    id: "my-web-plugin",
+    name: "我的 Web 插件",
+    version: "1.0.0",
+    category: "extension",
+    description: "示例插件",
+    features: ["example"],
+    components: [],
+    activate(api) {
+      // 注册扩展命令
+      api.registerCommand("hello", "我的插件命令", function () {
+        const s = api.getCircuitSummary();
+        api.toast("元件 " + s.components + " · 导线 " + s.wires);
+        return "Hello from my-web-plugin";
+      });
+
+      // 注册预制电路
+      api.registerPreset({
+        id: "myPreset",
+        name: "插件电路：电源 + 灯泡",
+        group: "插件扩展",
+        build(cx, cy) {
+          const p = addAt(COMP_TYPE.POWER, cx - 150, cy, { volt: 5, currentMax: 0.5 });
+          const l = addAt(COMP_TYPE.LAMP, cx + 120, cy, {});
+          addAt(COMP_TYPE.GND, cx + 120, cy + 100, {});
+          connectPins(p, 0, l, 0);
+          connectPins(l, 1, components[components.length - 1], 0);
+        }
+      });
+
+      // 监听仿真事件
+      api.on("simulation:step", function (payload) {
+        // 每一帧仿真步进时调用
+      });
+
+      // 注册仪器或报告
+      api.registerInstrument("my-meter", { description: "我的测量仪" });
+    }
+  });
+})();</pre>
+    <h3>PluginDefinition 字段</h3>
+    <table>
+      <tr><th>字段</th><th>说明</th></tr>
+      <tr><td><code>id / name / version</code></td><td>插件身份信息，<code>id</code> 必须与 <code>currentlab-plugin.json</code> 一致</td></tr>
+      <tr><td><code>description / category / features / components</code></td><td>市场与插件列表展示；<code>components</code> 可声明归属元件类型</td></tr>
+      <tr><td><code>enabledByDefault</code></td><td>默认是否启用，默认 <code>true</code></td></tr>
+      <tr><td><code>activate(api)</code></td><td>插件启用时调用，注册命令、预设、事件监听与工具</td></tr>
+    </table>
+    <h3>api 对象方法</h3>
+    <table>
+      <tr><th>方法</th><th>说明</th></tr>
+      <tr><td><code>api.on(event, cb)</code> / <code>api.off(event, cb)</code> / <code>api.emit(event, payload)</code></td><td>订阅 / 取消 / 广播插件事件</td></tr>
+      <tr><td><code>api.registerCommand(id, title, fn)</code></td><td>在插件管理器底部增加命令按钮；按钮文本为 <code>title</code>，<code>fn(manager)</code> 可返回字符串用于 toast</td></tr>
+      <tr><td><code>api.registerPreset({ id, name, group, build(cx, cy) })</code></td><td>向预制电路下拉添加自定义电路，<code>build</code> 中可调用主脚本的 <code>addAt</code> / <code>connectPins</code> / <code>COMP_TYPE</code></td></tr>
+      <tr><td><code>api.registerInstrument(name, info)</code></td><td>声明扩展仪器（广播 <code>instrument:registered</code>）</td></tr>
+      <tr><td><code>api.getSnapshot()</code></td><td>获取当前电路快照</td></tr>
+      <tr><td><code>api.getCircuitSummary()</code></td><td>返回 <code>{ components, wires, simTime }</code></td></tr>
+      <tr><td><code>api.getCircuitState()</code></td><td>返回实时电路状态：元件参数、引脚电压、电流、PWM、LED 矩阵等</td></tr>
+      <tr><td><code>api.showReport(title, text)</code></td><td>弹窗显示分析报告</td></tr>
+      <tr><td><code>api.toast(text)</code></td><td>显示轻量提示</td></tr>
+    </table>
+    <h3>外部 AI Provider（可选）</h3>
+    <pre>window.CurrentLabAIProvider = async function (prompt, circuitState) {
+  // circuitState = { components, wires, simTime, pwmActive }
+  return "模型返回的分析文本";
+};</pre>
+    <p>配置好「⚙ 设置」中的云端 AI 厂商后，AI 电路助手会优先调用云端模型，失败时回退到本地规则引擎。</p>
+  </section>
+
+  <section class="card" id="events">
+    <h2>3. 常用事件</h2>
+    <ul>
+      <li><code>plugins:ready</code>：所有内置插件加载完成</li>
+      <li><code>plugin:activated</code> / <code>plugin:deactivated</code> / <code>plugin:toggled</code>：插件启用、停用、切换</li>
+      <li><code>plugin:registered</code>：外部插件注册完成</li>
+      <li><code>plugin:external-installed</code> / <code>plugin:external-removed</code>：第三方插件安装、移除</li>
+      <li><code>plugins:state</code>：插件概览状态变化</li>
+      <li><code>simulation:step</code>：仿真步进（可用于自定义仪器采样）</li>
+      <li><code>instrument:registered</code>：注册扩展仪器</li>
+    </ul>
+  </section>
+
+  <section class="card" id="repo">
+    <h2>4. 通过 Git 仓库发布 / 安装</h2>
+    <ol>
+      <li>在仓库根目录放置 <code>currentlab-plugin.json</code> 与入口 JS（如 <code>plugin.js</code>）。</li>
+      <li>推送到 GitHub / Gitee / GitLab；目录型插件可使用 <code>https://github.com/用户/仓库/tree/分支/子目录</code> 链接。</li>
+      <li>在应用「🧩 插件 → 通过 Git 仓库添加插件」中粘贴仓库地址、子目录链接或 <code>currentlab-plugin.json</code> 地址。</li>
+      <li>也可以在插件市场网站「提交 Git 仓库」中登记 <code>repo</code>、<code>path</code>、<code>branch</code> 元数据，供其他用户一键安装。</li>
+    </ol>
+    <p class="note">插件安装后保存在本机 <code>localStorage</code>，重启自动恢复；第三方插件会在页面上下文中执行 JS，请只安装可信来源。</p>
+  </section>
+
+  <section class="card" id="upload">
+    <h2>5. 插件市场上传插件</h2>
+    <p>打开 <a href="/plugins/">/plugins/</a> 网页版插件市场，支持三种方式上传：</p>
+    <ul>
+      <li><strong>ZIP 包</strong>：ZIP 根目录或子目录包含 <code>currentlab-plugin.json</code> 与 <code>web</code> 入口文件。</li>
+      <li><strong>清单 + JS</strong>：直接填写/粘贴 <code>currentlab-plugin.json</code> 与入口 JS 代码。</li>
+      <li><strong>Git 仓库</strong>：填写仓库地址、可选子目录/分支与基本信息。</li>
+    </ul>
+    <p>上传成功后服务器保存到 <code>/plugins/packages/&lt;id&gt;/</code>，并在 <code>/plugins/marketplace.json</code> 增加/更新条目（<code>manifestUrl</code> 指向服务器托管的 <code>currentlab-plugin.json</code>）。</p>
+    <pre>POST /api/plugins/upload
+Content-Type: application/json
+
+ZIP 模式：
+{
+  "type": "zip",
+  "dataBase64": "UEsDBBQAA...",
+  "meta": { "repo": "https://github.com/用户/仓库" }
+}
+
+清单 + JS 模式：
+{
+  "type": "files",
+  "manifest": { "schema": "currentlab.plugin/1", "id": "my-plugin", ... },
+  "entryName": "plugin.js",
+  "entryCode": "(function(){ ... })();",
+  "meta": { "repo": "" }
+}
+
+Git 仓库模式：
+{
+  "type": "repo",
+  "manifest": { "id": "my-plugin", "name": "我的插件", "version": "1.0.0" },
+  "meta": { "repo": "https://github.com/用户/仓库", "path": "plugins/my-plugin", "branch": "main" }
+}</pre>
+    <p class="note">上传大小限制：JSON 请求体 12MB，ZIP 8MB，单文件 4MB；插件 id 与文件路径都会经过校验，防止目录穿越。</p>
+  </section>
+
+  <section class="card" id="http">
+    <h2>6. 服务器 HTTP 接口</h2>
+    <table>
+      <tr><th>接口</th><th>说明</th></tr>
+      <tr><td><code>GET /plugins/</code></td><td>网页版插件市场，支持浏览搜索与上传插件</td></tr>
+      <tr><td><code>GET /plugins/developer.html</code></td><td>本开发者 API 文档</td></tr>
+      <tr><td><code>GET /plugins/marketplace.json</code></td><td>插件市场清单 JSON</td></tr>
+      <tr><td><code>GET /plugins/packages/&lt;id&gt;/currentlab-plugin.json</code></td><td>已上传插件的清单</td></tr>
+      <tr><td><code>GET /plugins/packages/&lt;id&gt;/&lt;file&gt;</code></td><td>已上传插件的静态文件（如入口 JS）</td></tr>
+      <tr><td><code>POST /api/plugins/upload</code></td><td>上传插件（zip / files / repo 三种模式）</td></tr>
+      <tr><td><code>GET /api/plugins/fetch?url=&lt;encoded&gt;</code></td><td>Git 原始文件代理（GitHub raw 自动转 GitHub API），用于应用端安装插件</td></tr>
+    </table>
+    <p>市场条目字段：<code>id</code>、<code>name</code>、<code>version</code>、<code>description</code>、<code>author</code>、<code>category</code>、<code>features</code>、<code>homepage</code>、<code>license</code>、<code>repo</code>、<code>path</code>、<code>branch</code>、<code>manifestUrl</code>、<code>source</code>、<code>verified</code>、<code>uploadedAt</code>。</p>
+  </section>
+
+  <section class="card" id="security">
+    <h2>7. 安全与发布建议</h2>
+    <ul>
+      <li>插件在页面主上下文中运行，可访问 DOM、localStorage 与电路状态；不要安装来源不明的插件。</li>
+      <li>插件 ID 不得与内置插件（如 <code>passive</code>、<code>ai-assistant</code>）冲突。</li>
+      <li>入口 JS 应使用 IIFE 包裹，避免污染全局变量；只注册自己的 id。</li>
+      <li>上架前请先在 Web 端与 Android 端测试安装、启用/禁用、重新加载与移除流程。</li>
+      <li>建议在清单中填写 <code>author</code>、<code>license</code>、<code>homepage</code> 与版本说明，便于其他教师识别来源。</li>
+    </ul>
+  </section>
+  <footer>CurrentStar Lab Plugin Developer Docs · <a href="/plugins/">插件市场</a></footer>
+</div>
+</body>
+</html>

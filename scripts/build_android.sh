@@ -35,7 +35,7 @@ echo "[2/6] aapt2 link resources + assets"
   --manifest "$APP/AndroidManifest.xml" \
   --java "$BUILD/gen" \
   --min-sdk-version 24 --target-sdk-version 36 \
-  --version-code 221 --version-name 2.2.1 \
+  --version-code 230 --version-name 2.3.0 \
   -A "$APP/assets" \
   --auto-add-overlay \
   "$BUILD/res.zip"

@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>电流星实验室 · 插件市场</title>
+<style>
+  :root{--bg:#060c17;--panel:#0d1728;--panel2:#0a1220;--line:#223a58;--text:#e2e8f0;--muted:#8aa2c2;--accent:#38bdf8;--ok:#86efac;--warn:#fca5a5}
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(circle at 50% 0,#102a47 0,#071020 42%,#040911 100%);color:var(--text);font:14px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
+  a{color:#7dd3fc}
+  .wrap{max-width:1180px;margin:0 auto;padding:24px 18px 60px}
+  header.top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+  .brand h1{margin:0;font-size:24px;letter-spacing:.5px}
+  .brand p{margin:4px 0 0;color:var(--muted);font-size:12.5px}
+  .links{display:flex;gap:8px;flex-wrap:wrap}
+  .btn{background:#16233c;color:var(--text);border:1px solid #345273;border-radius:8px;padding:7px 12px;font-size:12.5px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:5px}
+  .btn:hover{background:#1e3a5f;border-color:#4f7aa8}
+  .btn.primary{border-color:var(--accent);background:#123a5a}
+  .btn.ok{border-color:#16a34a;background:#123a24;color:#bbf7d0}
+  .btn.sm{padding:5px 9px;font-size:11.5px}
+  .stats{display:flex;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin-bottom:14px}
+  .pill{background:rgba(56,189,248,.08);border:1px solid rgba(56,189,248,.25);border-radius:999px;padding:3px 10px}
+  .search{width:100%;max-width:340px;background:#07111f;border:1px solid #2f4a6b;border-radius:8px;color:#dbeafe;padding:8px 11px;font-size:13px;outline:none;margin-bottom:16px}
+  .search:focus{border-color:var(--accent)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px;margin-bottom:30px}
+  .card{background:linear-gradient(145deg,#0d192b,#0a1322);border:1px solid var(--line);border-radius:14px;padding:15px 16px;display:flex;flex-direction:column;gap:8px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+  .card h3{margin:0;font-size:15.5px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .ver{font-size:11px;color:#7dd3fc;background:#122c44;border:1px solid #28506f;border-radius:999px;padding:1px 7px}
+  .id{font-size:11px;color:#64748b}
+  .desc{color:#b6c7dd;font-size:12.5px;min-height:38px}
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .chip{font-size:10.5px;color:#93c5fd;border:1px solid #2a4868;background:#0c1d31;border-radius:999px;padding:2px 8px}
+  .chip.verified{color:#86efac;border-color:#166534;background:#0c2418}
+  .meta{color:#64748b;font-size:11px;word-break:break-all}
+  .card-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:4px}
+  .panel{background:rgba(10,18,32,.9);border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:24px}
+  .panel h2{margin:0 0 4px;font-size:18px;color:#7dd3fc}
+  .panel .sub{color:var(--muted);font-size:12.5px;margin:0 0 14px}
+  .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+  .tab{background:#0f1e33;border:1px solid #2b4768;color:#cbd5e1;border-radius:8px;padding:6px 12px;cursor:pointer;font-size:12.5px}
+  .tab.active{background:#123a5a;border-color:var(--accent);color:#e0f2fe}
+  .tab-body{display:none}.tab-body.active{display:block}
+  label.field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#b6c7dd;margin-bottom:10px}
+  input[type=text],input[type=url],textarea,select{width:100%;background:#07111f;border:1px solid #2f4a6b;border-radius:8px;color:#dbeafe;padding:8px 10px;font:12.5px/1.5 ui-monospace,Consolas,monospace;outline:none}
+  input:focus,textarea:focus{border-color:var(--accent)}
+  textarea{min-height:150px;resize:vertical}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+  .hint{color:#8aa2c2;font-size:11.5px;line-height:1.55}
+  .status{margin-top:10px;font-size:12.5px;min-height:20px;white-space:pre-wrap;word-break:break-word}
+  .status.ok{color:var(--ok)}.status.err{color:var(--warn)}
+  .file-input{padding:7px;background:#07111f;border:1px dashed #345273;border-radius:8px;width:100%;color:#cbd5e1;font-size:12px}
+  code{background:#07111f;border:1px solid #213a58;border-radius:4px;padding:1px 5px;font-size:11.5px}
+  footer{color:#64748b;font-size:11.5px;margin-top:26px;text-align:center}
+  @media(max-width:640px){.row2,.row3{grid-template-columns:1fr}.wrap{padding:16px 12px 40px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <h1>🧩 电流星实验室 · 插件市场</h1>
+      <p>浏览已收录插件，上传自己的 ZIP / 清单+JS 或提交 Git 仓库地址。</p>
+    </div>
+    <div class="links">
+      <a class="btn" href="/plugins/developer.html" target="_blank" rel="noopener">开发者 API 文档</a>
+      <a class="btn" href="/plugins/marketplace.json" target="_blank" rel="noopener">marketplace.json</a>
+      <button class="btn" id="btnRefresh" type="button">刷新列表</button>
+    </div>
+  </header>
+
+  <div class="stats">
+    <span class="pill" id="statCount">插件 --</span>
+    <span class="pill" id="statUpdated">更新 --</span>
+    <span class="pill">服务器：<span id="statOrigin"></span></span>
+  </div>
+  <input class="search" id="search" type="search" placeholder="搜索插件名称 / ID / 作者 / 功能标签…">
+  <div class="grid" id="grid"><div class="meta">正在加载插件市场…</div></div>
+
+  <section class="panel" id="uploadPanel">
+    <h2>上传插件</h2>
+    <p class="sub">上传后插件会保存到服务器 <code>/plugins/packages/&lt;id&gt;/</code> 并自动更新 <code>marketplace.json</code>。请确保插件代码可信；第三方插件会在应用页面上下文中执行。</p>
+    <div class="tabs">
+      <button class="tab active" data-tab="zip" type="button">上传 ZIP 包</button>
+      <button class="tab" data-tab="files" type="button">清单 + JS 上传</button>
+      <button class="tab" data-tab="repo" type="button">提交 Git 仓库</button>
+    </div>
+
+    <div class="tab-body active" id="tab-zip">
+      <label class="field">插件 ZIP 文件（根目录或子目录需包含 <code>currentlab-plugin.json</code>）
+        <input class="file-input" id="zipFile" type="file" accept=".zip,application/zip">
+      </label>
+      <label class="field">关联 Git 仓库（可选）
+        <input id="zipRepo" type="url" placeholder="https://github.com/用户/仓库">
+      </label>
+      <button class="btn primary" id="btnUploadZip" type="button">上传并发布 ZIP</button>
+    </div>
+
+    <div class="tab-body" id="tab-files">
+      <div class="row2">
+        <label class="field">currentlab-plugin.json 清单内容
+          <textarea id="fileManifest" spellcheck="false">{
+  "schema": "currentlab.plugin/1",
+  "id": "my-web-plugin",
+  "name": "我的 Web 插件",
+  "version": "1.0.0",
+  "description": "示例第三方插件，新增命令与预设。",
+  "author": "我的名字",
+  "category": "extension",
+  "license": "MIT",
+  "homepage": "",
+  "web": "plugin.js",
+  "features": ["example"],
+  "components": []
+}</textarea>
+        </label>
+        <label class="field">入口 JS 文件名与代码
+          <input id="fileEntryName" type="text" value="plugin.js" style="margin-bottom:6px">
+          <textarea id="fileEntryCode" spellcheck="false">(function () {
+  if (!window.CurrentLabPlugins) return;
+  window.CurrentLabPlugins.registerExternal({
+    id: "my-web-plugin",
+    name: "我的 Web 插件",
+    version: "1.0.0",
+    description: "示例第三方插件",
+    activate(api) {
+      api.registerCommand("hello", "我的插件命令", function () {
+        api.toast("Hello from my-web-plugin");
+        return "Hello from my-web-plugin";
+      });
+    }
+  });
+})();</textarea>
+        </label>
+      </div>
+      <label class="field">关联 Git 仓库（可选）
+        <input id="filesRepo" type="url" placeholder="https://github.com/用户/仓库">
+      </label>
+      <button class="btn primary" id="btnUploadFiles" type="button">上传并发布清单与 JS</button>
+    </div>
+
+    <div class="tab-body" id="tab-repo">
+      <div class="row3">
+        <label class="field">Git 仓库地址
+          <input id="repoUrl" type="url" placeholder="https://github.com/用户/仓库">
+        </label>
+        <label class="field">子目录 path（可选）
+          <input id="repoPath" type="text" placeholder="plugins/my-plugin">
+        </label>
+        <label class="field">分支 branch（可选）
+          <input id="repoBranch" type="text" placeholder="main">
+        </label>
+      </div>
+      <div class="row3">
+        <label class="field">插件 ID (id)
+          <input id="repoId" type="text" placeholder="my-web-plugin">
+        </label>
+        <label class="field">名称 (name)
+          <input id="repoName" type="text" placeholder="我的 Web 插件">
+        </label>
+        <label class="field">版本 (version)
+          <input id="repoVersion" type="text" placeholder="1.0.0">
+        </label>
+      </div>
+      <div class="row2">
+        <label class="field">作者 (author)
+          <input id="repoAuthor" type="text" placeholder="作者名称">
+        </label>
+        <label class="field">说明 (description)
+          <input id="repoDesc" type="text" placeholder="插件功能简介">
+        </label>
+      </div>
+      <p class="hint">仓库根目录（或 path 子目录）需提供 <code>currentlab-plugin.json</code> 与 JS 入口；应用内插件管理器会直接解析该仓库安装。</p>
+      <button class="btn primary" id="btnUploadRepo" type="button">提交到插件市场</button>
+    </div>
+    <div class="status" id="uploadStatus"></div>
+  </section>
+  <footer>CurrentStar Lab Plugin Marketplace · 开发者文档见 <a href="/plugins/developer.html" target="_blank" rel="noopener">/plugins/developer.html</a></footer>
+</div>
+<script>
+(function(){
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  let market = null;
+  $("statOrigin").textContent = location.origin;
+  async function copyText(text, btn) {
+    try { await navigator.clipboard.writeText(text); }
+    catch (_) {
+      const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); } catch (_) {} ta.remove();
+    }
+    if (btn) { const old = btn.textContent; btn.textContent = "已复制"; setTimeout(() => { btn.textContent = old; }, 900); }
+  }
+  function absUrl(u) { try { return new URL(u, location.href).href; } catch (_) { return u || ""; } }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+  function render() {
+    const grid = $("grid");
+    if (!market) { grid.innerHTML = '<div class="meta">暂无市场数据</div>'; return; }
+    const q = $("search").value.trim().toLowerCase();
+    const items = (market.plugins || []).filter((p) => {
+      if (!q) return true;
+      return [p.id, p.name, p.description, p.author, (p.features || []).join(" ")].join(" ").toLowerCase().includes(q);
+    });
+    $("statCount").textContent = `插件 ${items.length} / ${(market.plugins || []).length}`;
+    $("statUpdated").textContent = `更新 ${market.updatedAt || "--"}`;
+    if (!items.length) { grid.innerHTML = '<div class="meta">没有匹配的插件。</div>'; return; }
+    grid.innerHTML = items.map((p) => {
+      const manifest = p.manifestUrl ? absUrl(p.manifestUrl) : "";
+      const repo = p.repo || "";
+      const installUrl = manifest || repo;
+      return `<article class="card">
+        <h3>${esc(p.name || p.id)} <span class="ver">v${esc(p.version || "1.0.0")}</span>${p.verified ? '<span class="chip verified">已验证</span>' : ""}</h3>
+        <div class="id">${esc(p.id || "")}${p.author ? " · " + esc(p.author) : ""} · ${esc(p.source === "upload" ? "服务器托管" : (p.source === "git" ? "Git 仓库" : "外部仓库"))}</div>
+        <div class="desc">${esc(p.description || "")}</div>
+        <div class="chips">${(p.features || []).map((f) => `<span class="chip">${esc(f)}</span>`).join("")}</div>
+        <div class="meta">${p.repo ? "仓库：" + esc(p.repo) + (p.path ? "/" + esc(p.path) : "") + "<br>" : ""}${p.manifestUrl ? "清单：" + esc(absUrl(p.manifestUrl)) : ""}</div>
+        <div class="card-actions">
+          ${installUrl ? `<button class="btn primary sm" data-copy="${esc(installUrl)}" type="button">复制安装地址</button>` : ""}
+          ${repo ? `<a class="btn sm" href="${esc(repo)}" target="_blank" rel="noopener">打开仓库</a>` : ""}
+          ${manifest ? `<a class="btn sm" href="${esc(manifest)}" target="_blank" rel="noopener">查看清单</a>` : ""}
+        </div>
+      </article>`;
+    }).join("");
+    for (const btn of grid.querySelectorAll("[data-copy]")) {
+      btn.onclick = () => copyText(btn.dataset.copy, btn);
+    }
+  }
+  async function loadMarket() {
+    try {
+      const res = await fetch("/plugins/marketplace.json?ts=" + Date.now(), { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      market = await res.json();
+      render();
+    } catch (err) {
+      $("grid").innerHTML = `<div class="meta">插件市场加载失败：${esc(err.message || err)}</div>`;
+    }
+  }
+  $("search").addEventListener("input", render);
+  $("btnRefresh").onclick = loadMarket;
+  for (const tab of document.querySelectorAll(".tab")) {
+    tab.onclick = () => {
+      for (const t of document.querySelectorAll(".tab")) t.classList.toggle("active", t === tab);
+      for (const p of document.querySelectorAll(".tab-body")) p.classList.toggle("active", p.id === "tab-" + tab.dataset.tab);
+    };
+  }
+  function setStatus(text, cls) {
+    const el = $("uploadStatus"); el.textContent = text; el.className = "status" + (cls ? " " + cls : "");
+  }
+  async function upload(payload) {
+    setStatus("正在上传并发布…");
+    try {
+      const res = await fetch("/api/plugins/upload", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      let data = {};
+      try { data = await res.json(); } catch (_) {}
+      if (!res.ok || !data.ok) throw new Error(data.error || ("HTTP " + res.status));
+      setStatus("上传成功：已发布 " + data.plugin.name + " v" + data.plugin.version + "（" + (data.plugin.id) + "）", "ok");
+      await loadMarket();
+    } catch (err) {
+      setStatus("上传失败：" + (err.message || err), "err");
+    }
+  }
+  $("btnUploadZip").onclick = async () => {
+    const file = $("zipFile").files && $("zipFile").files[0];
+    if (!file) { setStatus("请选择 ZIP 文件", "err"); return; }
+    if (file.size > 8 * 1024 * 1024) { setStatus("ZIP 文件不能超过 8MB", "err"); return; }
+    const buf = new Uint8Array(await file.arrayBuffer());
+    let bin = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < buf.length; i += chunk) bin += String.fromCharCode.apply(null, buf.subarray(i, i + chunk));
+    await upload({ type: "zip", dataBase64: btoa(bin), meta: { repo: $("zipRepo").value.trim() } });
+  };
+  $("btnUploadFiles").onclick = async () => {
+    let manifest;
+    try { manifest = JSON.parse($("fileManifest").value); }
+    catch (err) { setStatus("插件清单 JSON 格式错误：" + err.message, "err"); return; }
+    const entryName = $("fileEntryName").value.trim() || "plugin.js";
+    const entryCode = $("fileEntryCode").value;
+    await upload({ type: "files", manifest, entryName, entryCode, meta: { repo: $("filesRepo").value.trim() } });
+  };
+  $("btnUploadRepo").onclick = async () => {
+    const repo = $("repoUrl").value.trim();
+    if (!repo) { setStatus("请填写 Git 仓库地址", "err"); return; }
+    const id = $("repoId").value.trim();
+    if (!id) { setStatus("请填写插件 ID", "err"); return; }
+    const manifest = {
+      schema: "currentlab.plugin/1", id,
+      name: $("repoName").value.trim() || id,
+      version: $("repoVersion").value.trim() || "1.0.0",
+      description: $("repoDesc").value.trim(),
+      author: $("repoAuthor").value.trim(),
+      features: [],
+      components: []
+    };
+    await upload({
+      type: "repo", manifest,
+      meta: { repo, path: $("repoPath").value.trim(), branch: $("repoBranch").value.trim() }
+    });
+  };
+  loadMarket();
+})();
+</script>
+</body>
+</html>

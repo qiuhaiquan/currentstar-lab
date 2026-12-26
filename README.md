@@ -15,7 +15,7 @@
 | **Android** | [`release/CurrentStarLab-android.apk`](release/CurrentStarLab-android.apk) | WebView 宿主 + 原生插件桥接，内置完整 Web 版与插件清单；支持应用内版本切换 |
 | **Python 版** | [`python/`](python/) | 纯 Python 3.10+ / Tkinter 桌面版，插件管理器、原生求解器、共享 229 例预设；带 AI 设置页与版本更新器 |
 
-当前版本：**2.2.1**。Web / Android / Python 均带「⚙ 设置」页，可配置 AI 厂商与 API Key、自动连接更新服务器并在应用内切换版本；Windows C++ GUI 目前保持本地完整仿真与插件管理（暂未提供设置页）。
+当前版本：**2.3.0**。Web / Android / Python 均带「⚙ 设置」页，可配置 AI 厂商与 API Key、自动连接更新服务器并在应用内切换版本；Windows C++ GUI 目前保持本地完整仿真与插件管理（暂未提供设置页）。
 
 ## 快速开始
 
@@ -86,7 +86,7 @@ cmake --build build/win32 -j4
 - 无线通信、工业高压系统、PCB/随机发生器/给定积分器、8×8 LED 点阵行列扫描。
 - 229 个预制电路（14 个分组），含 100 个大型综合电路与 10 个大型实用系统。
 - 设置页：11 种 AI 厂商 / 自定义厂商、API Key 本地保存、连接测试、更新服务器配置与版本一键切换。
-- 插件市场：插件管理器内置服务器插件市场，支持从 GitHub / Gitee / GitLab 仓库安装第三方插件，仓库提供 `currentlab-plugin.json` 清单与 JS 入口即可。
+- 插件市场：插件管理器内置服务器插件市场，支持从 GitHub / Gitee / GitLab 仓库及服务器上传插件安装；服务器提供网页版插件市场 [http://qhq-webside.cc:18765/plugins/](http://qhq-webside.cc:18765/plugins/) 与开发者 API 文档 `/plugins/developer.html`，网页端支持 ZIP、清单+JS、Git 仓库三种方式上传插件。
 - 安卓 / 鸿蒙触摸优化：画布与元件均支持触摸拖动、平移和元件库拖拽。
 - PCB / 导出：自动从电路生成 PCB 板图（板框、焊盘、铜箔走线、丝印、飞线、DRC 检查），支持拖动元件/焊盘，单独调整焊盘位置、直径、钻孔与形状，调整默认加工参数、手动板框及飞线显示，并可导出 SVG、Gerber ZIP（Gerber 铜箔/边框/丝印 + Excellon 钻孔 + BOM）与 BOM CSV。
 - 3D 仿真：带透视与光照的精细 3D 电路板与元件模型（电阻/电容/电感/LED/三极管/IC 引脚/开关/Power/电池等），支持旋转缩放、自动旋转、实时联动元件状态与电流粒子，可导出 PNG。

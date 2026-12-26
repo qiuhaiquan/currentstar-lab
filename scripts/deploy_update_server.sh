@@ -6,12 +6,22 @@ REMOTE="${REMOTE:-qhq@qhq-webside.cc}"
 DIR="${REMOTE_DIR:-/home/qhq/currentstar-updates}"
 PORT="${UPDATE_PORT:-18765}"
 
-ssh -o BatchMode=yes "$REMOTE" "mkdir -p '$DIR/files' '$DIR/plugins' && (ss -ltn | grep -q ':${PORT} ' && echo 'WARN: port ${PORT} already in use' || true)"
+for attempt in 1 2 3 4 5; do
+  if ssh -o BatchMode=yes -o ConnectTimeout=15 "$REMOTE" "mkdir -p '$DIR/files' '$DIR/plugins' && (ss -ltn | grep -q ':${PORT} ' && echo 'WARN: port ${PORT} already in use' || true)"; then
+    break
+  fi
+  if [ "$attempt" = 5 ]; then echo 'ssh failed after retries' >&2; exit 1; fi
+  sleep 2
+done
 cp "$ROOT/update-server/server.py" /tmp/currentstar_server.py
 cp "$ROOT/update-server/plugins/marketplace.json" /tmp/currentstar_marketplace.json
+cp "$ROOT/update-server/plugins/index.html" /tmp/currentstar_market_index.html
+cp "$ROOT/update-server/plugins/developer.html" /tmp/currentstar_market_developer.html
 for attempt in 1 2 3 4 5; do
   if scp -q -o BatchMode=yes -o ConnectTimeout=15 /tmp/currentstar_server.py "$REMOTE:$DIR/server.py" && \
-     scp -q -o BatchMode=yes -o ConnectTimeout=15 /tmp/currentstar_marketplace.json "$REMOTE:$DIR/plugins/marketplace.json"; then
+     scp -q -o BatchMode=yes -o ConnectTimeout=15 /tmp/currentstar_marketplace.json "$REMOTE:$DIR/plugins/marketplace.json" && \
+     scp -q -o BatchMode=yes -o ConnectTimeout=15 /tmp/currentstar_market_index.html "$REMOTE:$DIR/plugins/index.html" && \
+     scp -q -o BatchMode=yes -o ConnectTimeout=15 /tmp/currentstar_market_developer.html "$REMOTE:$DIR/plugins/developer.html"; then
     break
   fi
   if [ "$attempt" = 5 ]; then echo 'scp failed after retries' >&2; exit 1; fi

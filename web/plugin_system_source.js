@@ -731,8 +731,14 @@
       if (!item) return;
       if (btn) { btn.disabled = true; btn.textContent = "安装中…"; }
       try {
-        await this.installFromRepo(item.repo || item.manifestUrl, {
-          manifestUrl: item.manifestUrl, repo: item.repo, path: item.path, branch: item.branch
+        const rawManifest = item.manifestUrl ? String(item.manifestUrl) : "";
+        const manifestUrl = rawManifest
+          ? (/^https?:\/\//i.test(rawManifest) ? rawManifest : this._serverBase() + (rawManifest.startsWith("/") ? "" : "/") + rawManifest)
+          : "";
+        const repo = item.repo ? String(item.repo) : manifestUrl;
+        if (!repo) throw new Error("市场条目缺少仓库或清单地址");
+        await this.installFromRepo(repo, {
+          manifestUrl, repo: item.repo || "", path: item.path, branch: item.branch
         });
         this._toast("已安装插件：" + (item.name || id));
       } catch (err) {
@@ -892,7 +898,12 @@
           <div class="pl-git">
             <div class="pl-market-head"><strong>通过 Git 仓库添加插件</strong></div>
             <div class="pl-git-row"><input id="plGitUrl" type="text" placeholder="https://github.com/用户/仓库 或 currentlab-plugin.json 地址"><button class="pl-btn" id="plGitAdd" type="button">添加</button></div>
-            <div id="plGitStatus" class="pl-hint">支持 GitHub / Gitee / GitLab 仓库或直接填写清单地址；仓库根目录需有 currentlab-plugin.json，入口 JS 需调用 CurrentLabPlugins.registerExternal({id, activate})。</div>
+            <div id="plGitStatus" class="pl-hint">支持 GitHub / Gitee / GitLab 仓库、服务器上传插件或直接填写清单地址；仓库根目录需有 currentlab-plugin.json，入口 JS 需调用 CurrentLabPlugins.registerExternal({id, activate})。</div>
+            <div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:9px">
+              <button class="pl-btn" id="plMarketWeb" type="button">🌐 插件市场网页 / 上传</button>
+              <button class="pl-btn" id="plDevDocs" type="button">📘 开发者 API 文档</button>
+            </div>
+            <div class="pl-hint">网页版插件市场支持 ZIP / 清单+JS / Git 仓库上传：${escapePluginHtml(this._serverBase() + "/plugins/")}</div>
           </div>
         </div>`;
       for (const cb of body.querySelectorAll("[data-plugin-toggle]")) {
@@ -918,6 +929,17 @@
       if (refresh) refresh.onclick = () => this.loadMarketplace(true);
       const addBtn = document.getElementById("plGitAdd");
       if (addBtn) addBtn.onclick = () => this._uiInstallFromGit();
+      const openServerPage = (path) => {
+        const url = this._serverBase() + path;
+        try {
+          const w = window.open(url, "_blank", "noopener");
+          if (!w) this._toast("请在浏览器打开：" + url);
+        } catch (_) { this._toast("请在浏览器打开：" + url); }
+      };
+      const webBtn = document.getElementById("plMarketWeb");
+      if (webBtn) webBtn.onclick = () => openServerPage("/plugins/");
+      const docsBtn = document.getElementById("plDevDocs");
+      if (docsBtn) docsBtn.onclick = () => openServerPage("/plugins/developer.html");
       const input = document.getElementById("plGitUrl");
       if (input) input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") this._uiInstallFromGit(); });
       this._renderMarketplaceList();

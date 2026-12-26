@@ -1,8 +1,34 @@
 {
   "schema": "currentstar.update/1",
   "product": "currentstar-lab",
-  "latest": "2.2.1",
+  "latest": "2.3.0",
   "versions": [
+    {
+      "version": "2.3.0",
+      "channel": "stable",
+      "releasedAt": "2026-12-26",
+      "notes": "新增开发者插件 API 文档网页；插件市场服务器提供网页版，支持 ZIP、清单+JS、Git 仓库三种上传方式；应用端插件面板增加插件市场网页与开发者文档入口，支持安装服务器托管插件。",
+      "platforms": {
+        "web": {
+          "file": "index.html",
+          "url": "/files/2.3.0/web/index.html",
+          "size": 820524,
+          "sha256": "cf1255814a236b9f71c005d176df953f7dd89e24492b1a1108f94c4f7e2103d7"
+        },
+        "android": {
+          "file": "CurrentStarLab-android.apk",
+          "url": "/files/2.3.0/android/CurrentStarLab-android.apk",
+          "size": 275137,
+          "sha256": "39d9de052b9431d005545794490cfb0231738006a138656cf4610713d925b0ad"
+        },
+        "python": {
+          "file": "currentstar_lab-2.3.0-py3-none-any.whl",
+          "url": "/files/2.3.0/python/currentstar_lab-2.3.0-py3-none-any.whl",
+          "size": 114450,
+          "sha256": "f66e5463af04d7ad7c7132ae0fdeab04a29a5501648aaa7d7ea6817272337566"
+        }
+      }
+    },
     {
       "version": "2.2.1",
       "channel": "stable",
@@ -158,5 +184,5 @@
       }
     }
   ],
-  "updatedAt": "2026-12-26T17:34:16+0800"
+  "updatedAt": "2026-12-26T17:48:38+0800"
 }
