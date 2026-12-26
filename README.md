@@ -99,9 +99,13 @@ cmake --build build/win32 -j4
 └── .github/workflows/        自动构建 Python / C++ / Android 的 CI
 ```
 
-## 上传 GitHub
+## GitHub 仓库
 
-当前仓库已完成本地提交。上传到 GitHub 需要仓库地址与凭据，见 [`docs/GITHUB_UPLOAD.md`](docs/GITHUB_UPLOAD.md)。
+已上传至 GitHub：
+
+**https://github.com/qiuhaiquan/currentstar-lab**
+
+推送 `main` 分支会自动触发 `.github/workflows/build.yml`，构建 Python 测试、C++ Linux 测试、Windows x64/x86 可执行文件、Android APK 与 Web 单文件产物。
 
 ## 许可证
 
